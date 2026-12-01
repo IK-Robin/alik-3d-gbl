@@ -562,8 +562,10 @@
           setTimeout(() => { const overlay = $('loading'); overlay.style.opacity = '0'; setTimeout(() => overlay.remove(), 350) }, 250);
           console.info('Full site model loaded', { buildings: buildings.length, floors: floors.length, selectableMeshes: selectable.length, siteMeshes: siteMeshes.length, loadSeconds: ((performance.now() - loadStart) / 1000).toFixed(1) });
         }, progress => {
-          if (progress.total) { const p = Math.round(progress.loaded / progress.total * 100); $('loadBar').style.width = p + '%'; $('loadStatus').textContent = `Loading 3D building model… ${p}%` }
-          else $('loadStatus').textContent = `${(progress.loaded / 1048576).toFixed(1)} MB loaded`;
+          // Compressed responses (gzip/br) can report loaded > total, so clamp and fall back to MB.
+          const ratio = progress.total ? progress.loaded / progress.total : 0;
+          if (progress.total && ratio <= 1) { const p = Math.min(99, Math.round(ratio * 100)); $('loadBar').style.width = p + '%'; $('loadStatus').textContent = `Loading 3D building model… ${p}%` }
+          else { $('loadBar').style.width = '99%'; $('loadStatus').textContent = `Loading 3D building model… ${(progress.loaded / 1048576).toFixed(1)} MB` }
         }, error => {
           console.error('Unable to load full site model', error);
           showFatal('Unable to load assets/models/Building_Rebuild.glb. Keep the assets/models folder next to index.html, check the file name and capitalisation (GitHub Pages is case-sensitive), and open the site over HTTP/HTTPS rather than from disk.');
