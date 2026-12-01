@@ -1,318 +1,980 @@
-<!doctype html>
+
+<!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#edf1f4">
-<title>Interactive 3D Building Map — Babylon.js</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Interactive 3D Building | Three.js</title>
 
 <style>
-:root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#203140;background:#edf1f4;font-synthesis:none;text-rendering:optimizeLegibility}
-*{box-sizing:border-box}html,body{width:100%;height:100%;margin:0;overflow:hidden}button,select,input{font:inherit}
-#viewer{position:fixed;inset:0;background:#edf1f4}#viewer canvas{display:block;width:100%;height:100%;touch-action:none;outline:0}
-.panel{position:fixed;z-index:5;top:18px;left:18px;width:276px;padding:16px;background:rgba(255,255,255,.96);border:1px solid #fff;border-radius:13px;box-shadow:0 9px 32px rgba(22,40,55,.14);backdrop-filter:blur(12px)}
-.panel h1{font-size:16px;line-height:1.2;margin:0 0 4px;color:#263949}.panel .sub{font-size:11px;color:#788a97;margin:0 0 14px}
-.field-label{display:block;font-size:10px;font-weight:750;letter-spacing:.09em;text-transform:uppercase;color:#718391;margin:0 0 5px}
-.select-wrap{position:relative;margin-bottom:9px}.select-wrap:after{content:"⌄";position:absolute;right:11px;top:50%;transform:translateY(-55%);pointer-events:none;color:#718391}
-.select-wrap select{appearance:none;width:100%;height:39px;padding:0 32px 0 10px;border:1px solid #dce3e7;border-radius:8px;background:#f8fafb;color:#283b4b;font-size:12px;outline:none}
-.select-wrap select:focus,.search input:focus{border-color:#4ba997;box-shadow:0 0 0 3px #4ba99720}
-.search{position:relative;margin:3px 0 0}.search input{width:100%;height:37px;padding:0 10px 0 32px;border:1px solid #dce3e7;border-radius:8px;background:#f8fafb;color:#283b4b;font-size:12px;outline:none}
-.search:before{content:"⌕";position:absolute;left:10px;top:3px;font-size:20px;color:#83929c;pointer-events:none}
-.results{display:none;position:absolute;top:40px;left:0;right:0;max-height:170px;overflow:auto;background:#fff;border:1px solid #e2e8eb;border-radius:8px;box-shadow:0 8px 22px #1b30441c;z-index:10}
-.result{display:block;width:100%;padding:9px 10px;text-align:left;background:#fff;border:0;border-bottom:1px solid #eef1f3;font-size:11px;color:#364b59;cursor:pointer}.result:hover{background:#eff8f6;color:#167e6a}.result:last-child{border-bottom:0}
-.toolbar{position:fixed;z-index:5;right:18px;top:18px;display:flex;align-items:center;gap:5px;padding:6px;background:rgba(255,255,255,.94);border:1px solid #fff;border-radius:11px;box-shadow:0 8px 26px #1930471b;backdrop-filter:blur(10px)}
-.tool{width:38px;height:36px;display:grid;place-items:center;border:0;border-radius:7px;background:transparent;color:#43596a;font-size:18px;cursor:pointer}.tool:hover{background:#eef4f3;color:#187c69}
-.tool.reset{width:auto;padding:0 10px;display:flex;gap:5px;font-size:11px;font-weight:700}.separator{width:1px;height:23px;background:#e4e9ec;margin:0 2px}
-.instruction{position:fixed;z-index:4;bottom:17px;left:50%;transform:translateX(-50%);padding:9px 13px;border:1px solid #fff;border-radius:999px;background:#ffffffdc;box-shadow:0 5px 20px #19304717;color:#657987;font-size:10px;white-space:nowrap;backdrop-filter:blur(10px)}
-#tooltip{display:none;position:fixed;z-index:9;pointer-events:none;background:#172b3a;color:white;padding:8px 10px;border-radius:7px;font-size:11px;font-weight:650;box-shadow:0 5px 16px #10233338;max-width:250px}
-#popup{display:none;position:fixed;z-index:8;top:82px;right:18px;width:285px;padding:17px;background:rgba(255,255,255,.97);border:1px solid #fff;border-radius:13px;box-shadow:0 12px 34px #19304724;backdrop-filter:blur(12px)}
-.popup-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}.popup-kicker{font-size:9px;text-transform:uppercase;letter-spacing:.12em;font-weight:750;color:#788b99}
-.popup-title{font-size:17px;margin:4px 0 12px;color:#263a4a;overflow-wrap:anywhere}
-.close{width:27px;height:27px;border:0;border-radius:7px;background:#f0f3f5;color:#566b79;font-size:17px;cursor:pointer;flex:none}
-.details{display:grid;grid-template-columns:1fr 1fr;gap:7px}.detail{padding:9px 10px;border-radius:7px;background:#f5f8f9}.detail span{display:block;font-size:9px;color:#788995;margin-bottom:4px}.detail strong{font-size:11px;color:#2d4251}
-.mesh-name{margin-top:10px;font:10px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:#83919a;overflow-wrap:anywhere}
-#loading{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:11px;padding:20px;background:linear-gradient(145deg,#f0f3f5,#e5eaee);transition:opacity .3s}
-.spinner{width:42px;height:42px;border:3px solid #d6e1e3;border-top-color:#278f7d;border-radius:50%;animation:spin .8s linear infinite}
-.loading-title{font-size:14px;font-weight:750;color:#283b4b}.loading-status{font-size:11px;color:#788b99}
-.progress{width:210px;height:5px;border-radius:9px;background:#dce4e7;overflow:hidden}.progress span{display:block;width:0;height:100%;background:#278f7d;transition:width .12s}
-.error{max-width:460px;padding:14px;border-radius:10px;background:white;color:#944b44;text-align:center;font-size:12px;line-height:1.55}
-@keyframes spin{to{transform:rotate(360deg)}}
-@media(max-width:640px){.panel{top:9px;left:9px;width:min(250px,calc(100vw - 18px));padding:12px;border-radius:11px}.panel h1{font-size:14px}.panel .sub{font-size:10px;margin-bottom:9px}.select-wrap{margin-bottom:6px}.select-wrap select{height:35px;font-size:11px}.search input{height:34px;font-size:11px}.search:before{top:1px}.toolbar{top:auto;right:9px;bottom:55px;padding:4px;gap:2px}.tool{width:33px;height:33px}.tool.reset{width:34px;padding:0;justify-content:center;font-size:16px}.tool.reset span{display:none}.instruction{bottom:10px;max-width:calc(100vw - 18px);overflow:hidden;text-overflow:ellipsis;font-size:9px;padding:8px 10px}#popup{top:auto;left:9px;right:9px;bottom:9px;width:auto;padding:14px 15px calc(14px + env(safe-area-inset-bottom));border-radius:15px 15px 11px 11px}.popup-title{font-size:16px;margin-bottom:9px}.details{gap:6px}.detail{padding:8px}.mesh-name{margin-top:7px}}
+*{box-sizing:border-box}
+html,body{
+  margin:0;width:100%;height:100%;
+  overflow:hidden;font-family:Arial,sans-serif;
+  background:#e9edf2
+}
+#viewer{position:fixed;inset:0}
+#viewer canvas{display:block;width:100%;height:100%;touch-action:none}
+.panel{
+  position:fixed;top:18px;left:18px;width:230px;
+  background:white;padding:16px;border-radius:12px;
+  box-shadow:0 4px 20px #0002;z-index:5
+}
+.panel h3{margin:0 0 12px;font-size:16px}
+.panel select{
+  width:100%;padding:10px;margin-bottom:9px;
+  border:1px solid #ddd;border-radius:7px;background:white
+}
+.controls{
+  position:fixed;right:18px;bottom:20px;
+  display:flex;flex-direction:column;gap:8px;z-index:5
+}
+button{
+  border:1px solid #ddd;background:white;
+  padding:12px 15px;border-radius:8px;cursor:pointer
+}
+button:hover{background:#f2f5f7}
+.search{position:relative;margin-top:8px}
+.search input{
+  width:100%;padding:9px 10px;border:1px solid #ddd;
+  border-radius:8px;font-size:13px
+}
+#results{
+  display:none;position:absolute;top:42px;left:0;right:0;
+  max-height:170px;overflow:auto;background:white;
+  border:1px solid #e2e8eb;border-radius:8px;
+  box-shadow:0 8px 22px #1b30441c;z-index:10
+}
+#results button{
+  display:block;width:100%;padding:9px 10px;text-align:left;
+  border:0;border-bottom:1px solid #eef1f3;border-radius:0;
+  background:white;font-size:12px
+}
+#results button:hover{background:#eff8f6}
+#tooltip{
+  display:none;position:fixed;z-index:10;
+  pointer-events:none;background:#172333;color:white;
+  padding:8px 12px;border-radius:7px;font-size:13px
+}
+#popup{
+  display:none;position:fixed;top:18px;right:18px;
+  width:290px;padding:20px;border-radius:12px;
+  background:white;box-shadow:0 5px 25px #0003;z-index:9
+}
+#popup h3{margin:0 0 12px}
+#popup p{color:#555;font-size:14px;line-height:1.6}
+#close{float:right;padding:5px 9px}
+#loading{
+  position:fixed;inset:0;display:flex;
+  align-items:center;justify-content:center;
+  flex-direction:column;gap:12px;
+  background:#eef2f5;z-index:20
+}
+#progress{
+  width:220px;height:7px;background:#ddd;
+  border-radius:10px;overflow:hidden
+}
+#bar{height:100%;width:0;background:#278a77}
+#status{font-size:13px;color:#555;text-align:center}
+@media(max-width:650px){
+  .panel{top:10px;left:10px;width:180px;padding:11px}
+  .panel h3{font-size:14px}
+  #popup{
+    top:auto;bottom:15px;left:10px;
+    right:10px;width:auto
+  }
+  .controls{right:10px;bottom:15px}
+}
 </style>
 
-</head>
-<body>
-<div id="viewer" aria-label="Interactive 3D building map"></div>
-<section class="panel" aria-label="Building map filters">
-<h1>Interactive 3D Building Map</h1>
-<p class="sub">Select a building unit to view details · Babylon.js</p>
-<label class="field-label" for="buildingFilter">Building</label>
-<div class="select-wrap"><select id="buildingFilter"><option value="">All buildings</option></select></div>
-<label class="field-label" for="floorFilter">Floor</label>
-<div class="select-wrap"><select id="floorFilter"><option value="">All floors</option></select></div>
-<div class="search"><input id="search" type="search" placeholder="Search building or unit…" aria-label="Search building or unit"><div class="results" id="results"></div></div>
-</section>
-<nav class="toolbar" aria-label="View controls"><button class="tool" id="zoomIn" title="Zoom in" aria-label="Zoom in">＋</button><button class="tool" id="zoomOut" title="Zoom out" aria-label="Zoom out">−</button><i class="separator"></i><button class="tool reset" id="reset" title="Reset view" aria-label="Reset view">↺ <span>Reset view</span></button></nav>
-<div class="instruction">Drag to rotate · Scroll or pinch to zoom · Hover or click a unit</div>
-<div id="tooltip" role="tooltip"></div>
-<aside id="popup" aria-live="polite">
-<div class="popup-top"><div><div class="popup-kicker">Selected model part</div><h2 class="popup-title" id="title">Unit</h2></div><button class="close" id="close" aria-label="Close details">×</button></div>
-<div class="details">
-<div class="detail"><span>Building</span><strong id="buildingDetail">—</strong></div>
-<div class="detail"><span>Floor</span><strong id="floorDetail">—</strong></div>
-<div class="detail"><span>Unit</span><strong id="unitDetail">—</strong></div>
-</div>
-<div class="mesh-name" id="objectName"></div>
-</aside>
-<div id="loading"><div class="spinner"></div><div class="loading-title">Loading 3D building model…</div><div class="loading-status" id="loadStatus">Preparing viewer…</div><div class="progress"><span id="loadBar"></span></div></div>
-<!--
-  BABYLON.JS VERSION — same GLB, same UI, same starting camera as the Three.js file.
-  Why a second engine helps here: Babylon loads glTF PBR materials with its own
-  tangent / normal handling and its own image processing, so if this file looks
-  like Blender while Three.js does not, the problem is renderer settings/normals
-  in Three.js — NOT your GLB or its textures. If BOTH look wrong in the same way,
-  the problem is in the GLB export itself (re-export from Blender with Tangents
-  checked + Shade Smooth by Angle / Weighted Normal applied).
-
-  Settings chosen to match Blender's viewport, same rules as the fixed Three.js file:
-  - NO default environment / HDRI washout: scene.environmentIntensity = 0.25 only
-    (Babylon's createDefaultEnvironment is deliberately NOT used)
-  - One hemispheric light (0.6) + one directional sun (1.7), no stacked lights
-  - Image processing: ACES tone mapping, gently lifted exposure, contrast 1.05
-  - glTF colour textures stay sRGB, data textures (normal/roughness) stay linear
-    (Babylon's GLTF loader does this from the file; nothing here overrides it)
--->
-<script>
-/* Engine loader with fallback CDNs + visible progress.
-   The old file used cdn.babylonjs.com/babylon.js — an 8.9 MB UNMINIFIED file.
-   On a slow/VPN connection that download stalls or aborts (NS_BINDING_ABORTED
-   in the Network tab) and the page sits forever on "Preparing viewer…",
-   because the viewer script never gets to run. This loader uses pinned
-   minified builds, tries jsDelivr -> unpkg -> cdnjs in order, retries each
-   once, and writes every stage into the loading status so a stall is visible. */
-window.__babylonBoot = function(){
-  var status = document.getElementById('loadStatus');
-  var bar = document.getElementById('loadBar');
-  function say(t,pct){ if(status) status.textContent=t; if(bar&&pct) bar.style.width=pct+'%'; }
-  function fail(msg){ say(msg); var sp=document.querySelector('.spinner'),pr=document.querySelector('.progress'),ti=document.querySelector('.loading-title');
-    if(status){status.className='error';} if(sp)sp.style.display='none'; if(pr)pr.style.display='none'; if(ti)ti.style.display='none'; }
-  function loadOne(urls,label,done){
-    var attempt=0;
-    (function next(){
-      if(attempt>=urls.length){ fail('Could not load the Babylon.js '+label+' from any CDN. Your VPN/firewall may be blocking CDN domains (jsdelivr.net, unpkg.com, cdnjs.com). Turn the VPN off or allow those domains, then reload.'); return; }
-      var url=urls[attempt++]; say('Loading Babylon.js engine… ('+label+', source '+attempt+' of '+urls.length+')', 8);
-      var sc=document.createElement('script'); sc.src=url; sc.async=true;
-      sc.onload=function(){ done(); };
-      sc.onerror=function(){ sc.remove(); next(); };
-      document.head.appendChild(sc);
-    })();
+<script type="importmap">
+{
+  "imports":{
+    "three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
   }
-  say('Loading Babylon.js engine…', 5);
-  loadOne([
-    'https://cdn.jsdelivr.net/npm/babylonjs@7.35.0/babylon.min.js',
-    'https://unpkg.com/babylonjs@7.35.0/babylon.min.js',
-    'https://cdnjs.cloudflare.com/ajax/libs/babylonjs/7.35.0/babylon.min.js'
-  ],'core',function(){
-    loadOne([
-      'https://cdn.jsdelivr.net/npm/babylonjs-loaders@7.35.0/babylonjs.loaders.min.js',
-      'https://unpkg.com/babylonjs-loaders@7.35.0/babylonjs.loaders.min.js',
-      'https://cdn.babylonjs.com/loaders/babylonjs.loaders.min.js'
-    ],'glTF loader',function(){
-      say('Engine ready — loading model…', 15);
-      if(window.__startBabylon) window.__startBabylon();
-      else fail('Babylon.js loaded but the viewer script did not start. Reload the page.');
-    });
-  });
-};
+}
 </script>
-<canvas id="viewerCanvas" style="position:fixed;inset:0;width:100%;height:100%;touch-action:none;outline:0"></canvas>
-<script>
-window.__startBabylon = function(){
-"use strict";
-const MODEL = new URL('./assets/models/Building_Rebuild.glb', document.baseURI).href;
-const $ = id => document.getElementById(id);
-const canvas = $('viewerCanvas');
-function showFatal(m){const s=$('loadStatus');if(!s)return;s.className='error';s.textContent=m;document.querySelectorAll('.spinner,.progress,.loading-title').forEach(e=>e.style.display='none')}
-if(location.protocol==='file:'){showFatal('Open over HTTP/HTTPS, not from disk — e.g. "python3 -m http.server" in this folder, or GitHub Pages.');return}
-if(!window.BABYLON){showFatal('Babylon.js failed to load from CDN. Check your internet connection and reload.');return}
+</head>
 
-const engine = new BABYLON.Engine(canvas, true, { antialias:true, stencil:false }, true);
-const scene = new BABYLON.Scene(engine);
-scene.clearColor = new BABYLON.Color4(0.914,0.929,0.945,1); // #e9edf1
+<body>
 
-/* ===== Color balance: ACES with a modest exposure lift; original GLB maps remain untouched ===== */
-scene.imageProcessingConfiguration.toneMappingEnabled = true;
-scene.imageProcessingConfiguration.toneMappingType = BABYLON.ImageProcessingConfiguration.TONEMAPPING_ACES;
-scene.imageProcessingConfiguration.exposure = 1.12;
-scene.imageProcessingConfiguration.contrast = 1.05;
-scene.environmentIntensity = 0.25; // reflections only, NOT a full studio HDRI blast
-scene.environmentTexture = null;   // deliberately no default environment
+<div id="viewer"></div>
 
-/* ===== Lights: hemisphere + one sun only ===== */
-const hemi = new BABYLON.HemisphericLight('hemi', new BABYLON.Vector3(0,1,0), scene);
-hemi.intensity = 0.78; hemi.groundColor = new BABYLON.Color3(0.72,0.75,0.70);
-const sun = new BABYLON.DirectionalLight('sun', new BABYLON.Vector3(-0.5,-0.85,-0.45), scene);
-sun.position = new BABYLON.Vector3(100,160,90); sun.intensity = 1.9;
-sun.diffuse = new BABYLON.Color3(1,0.96,0.88);
+<div class="panel">
+  <h3>Interactive Building</h3>
+  <select id="building">
+    <option value="">All Buildings</option>
+  </select>
+  <select id="floor">
+    <option value="">All Floors</option>
+  </select>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search building or unit...">
+    <div id="results"></div>
+  </div>
+</div>
 
-const camera = new BABYLON.ArcRotateCamera('cam', -Math.PI/4, Math.PI/3.2, 200, BABYLON.Vector3.Zero(), scene);
-camera.attachControl(canvas, true);
-camera.wheelPrecision = 2.8; camera.pinchPrecision = 25; camera.panningSensibility = 60;
-camera.inertia = 0.75; camera.lowerBetaLimit = 0.05; camera.upperBetaLimit = Math.PI - 0.02;
+<div class="controls">
+  <button id="zoomIn">＋</button>
+  <button id="zoomOut">－</button>
+  <button id="reset">⟲</button>
+</div>
 
-const meshes=[], selectable=[], meta=new Map(), origEmissive=new Map(), boxes=new Map();
-let selected=null, hovered=null, modelScale=1, downPos=null;
-const home={alpha:camera.alpha,beta:camera.beta,radius:200,target:BABYLON.Vector3.Zero()};
-const buildingSelect=$('buildingFilter'), floorSelect=$('floorFilter'), search=$('search'), results=$('results');
+<div id="tooltip"></div>
 
-function parseName(name){
-  const building=(name.match(/Building[_\s.-]*(\d+)/i)||[])[1];
-  const floor=(name.match(/Floor[_\s.-]*(\d+)/i)||[])[1];
-  const unit=(name.match(/Unit[_\s.-]*(\d+)/i)||[])[1];
-  const pad=v=>v?String(v).padStart(2,'0'):'';
-  return { name, building:pad(building), floor:pad(floor), unit:pad(unit),
-           isSite:/\bsite[_\s.-]/i.test(name)||/^3D View:/i.test(name) };
+<div id="popup">
+  <button id="close">✕</button>
+  <h3 id="unitTitle">Unit Information</h3>
+  <p id="unitInfo"></p>
+</div>
+
+<div id="loading">
+  <strong>Loading 3D Building...</strong>
+  <div id="progress"><div id="bar"></div></div>
+  <div id="status">Preparing model</div>
+</div>
+
+<script type="module">
+import * as THREE from "three";
+import {OrbitControls} from "three/addons/controls/OrbitControls.js";
+import {GLTFLoader} from "three/addons/loaders/GLTFLoader.js";
+import {DRACOLoader} from "three/addons/loaders/DRACOLoader.js";
+import {MeshoptDecoder} from "three/addons/libs/meshopt_decoder.module.js";
+import {toCreasedNormals} from "three/addons/utils/BufferGeometryUtils.js";
+import {RoomEnvironment} from "three/addons/environments/RoomEnvironment.js";
+
+// ======================================
+// CONFIGURATION
+// ======================================
+
+const CONFIG={
+  model:"./assets/models/Building_Rebuild.glb",
+  background:0xe9edf2,
+
+  // Appearance
+  exposure:1.1,
+  environmentIntensity:0.65,
+  ambientIntensity:0,
+  sunIntensity:1.3,
+  fillIntensity:0.25,
+
+  // Interaction
+  hoverColor:0x20bba5,
+  hoverStrength:0.45,
+  hoverInterval:45,
+
+  // Performance
+  mobilePixelRatio:1,
+  desktopPixelRatio:2,
+  animationDuration:650
+};
+
+// ======================================
+// HTML ELEMENTS
+// ======================================
+
+const $=id=>document.getElementById(id);
+
+const container=$("viewer");
+const tooltip=$("tooltip");
+const popup=$("popup");
+const buildingSelect=$("building");
+const floorSelect=$("floor");
+const unitTitle=$("unitTitle");
+const unitInfo=$("unitInfo");
+const loading=$("loading");
+const bar=$("bar");
+const status=$("status");
+
+// ======================================
+// SCENE
+// ======================================
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(CONFIG.background);
+
+const camera=new THREE.PerspectiveCamera(
+  45,
+  window.innerWidth/window.innerHeight,
+  0.1,
+  10000
+);
+
+const renderer=new THREE.WebGLRenderer({
+  antialias:true,
+  powerPreference:"high-performance"
+});
+
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.toneMapping=THREE.NeutralToneMapping; // NOT ACES/AgX — they darken and desaturate the textures
+renderer.toneMappingExposure=CONFIG.exposure;
+
+function resizeRenderer(){
+  const mobile=window.innerWidth<=768;
+  renderer.setPixelRatio(
+    Math.min(
+      window.devicePixelRatio||1,
+      mobile
+        ? CONFIG.mobilePixelRatio
+        : CONFIG.desktopPixelRatio
+    )
+  );
+
+  renderer.setSize(
+    window.innerWidth,
+    window.innerHeight
+  );
+
+  camera.aspect=window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
 }
-const label=d=>d.unit?`Unit ${d.unit}`:d.floor?`Building ${d.building} · Floor ${d.floor}`:d.building?`Building ${d.building}`:d.name;
 
-/* Highlight by emissive on a CLONED material (GLB materials are shared between
-   meshes — highlighting the shared material would light up the whole building). */
-function setGlow(mesh,on){
-  if(!mesh||!mesh.material) return;
-  const m=mesh.material;
-  if(on){ if(!origEmissive.has(mesh)) origEmissive.set(mesh, m.emissiveColor?m.emissiveColor.clone():new BABYLON.Color3(0,0,0));
-    if(m.emissiveColor) m.emissiveColor = new BABYLON.Color3(0.05,0.35,0.28);
-  } else if(origEmissive.has(mesh)){ if(m.emissiveColor) m.emissiveColor = origEmissive.get(mesh); origEmissive.delete(mesh); }
+resizeRenderer();
+container.appendChild(renderer.domElement);
+
+// ======================================
+// ENVIRONMENT LIGHTING
+// ======================================
+
+const pmrem=new THREE.PMREMGenerator(renderer);
+const environment=new RoomEnvironment();
+
+const envTarget=pmrem.fromScene(environment);
+scene.environment=envTarget.texture;
+scene.environmentIntensity=CONFIG.environmentIntensity;
+
+environment.dispose();
+pmrem.dispose();
+
+// ======================================
+// LIGHTS
+// ======================================
+
+const ambient=new THREE.HemisphereLight(
+  0xffffff,
+  0xb9c2ce,
+  CONFIG.ambientIntensity
+);
+scene.add(ambient);
+
+const sun=new THREE.DirectionalLight(
+  0xffffff,
+  CONFIG.sunIntensity
+);
+sun.position.set(100,200,100);
+scene.add(sun);
+
+const fill=new THREE.DirectionalLight(
+  0xffffff,
+  CONFIG.fillIntensity
+);
+fill.position.set(-100,100,-100);
+scene.add(fill);
+
+// ======================================
+// CONTROLS
+// ======================================
+
+const controls=new OrbitControls(
+  camera,
+  renderer.domElement
+);
+
+controls.enableDamping=true;
+controls.zoomSpeed=1.8; // was default 1.0 — wheel zoom felt far too slow
+controls.dampingFactor=0.07;
+controls.enablePan=true;
+controls.enableZoom=true;
+controls.screenSpacePanning=true;
+controls.maxPolarAngle=Math.PI/2-0.02;
+
+// ======================================
+// STATE
+// ======================================
+
+let model=null;
+let meshes=[];
+let selectableMeshes=[];
+let hovered=null;
+let selected=null;
+let transition=null;
+let modelReady=false;
+
+const metadata=new Map();
+const originals=new Map();
+const hoverMaterials=new Map();
+
+const homePosition=new THREE.Vector3();
+const homeTarget=new THREE.Vector3();
+
+const raycaster=new THREE.Raycaster();
+const pointer=new THREE.Vector2();
+
+let lastHoverTime=0;
+let pointerDown=null;
+
+// ======================================
+// METADATA
+// ======================================
+
+function getMetadata(mesh){
+  const names=[];
+  let node=mesh;
+
+  while(node){
+    if(node.name)names.push(node.name);
+    node=node.parent;
+  }
+
+  const path=names.join(" / ");
+
+  const building=path.match(
+    /(?:building|block|tower)[_\s.-]*(\d+)/i
+  );
+
+  const floor=path.match(
+    /(?:floor|level|storey)[_\s.-]*(\d+)/i
+  );
+
+  const unit=path.match(
+    /(?:unit|apartment|suite)[_\s.-]*([a-z0-9-]+)/i
+  );
+
+  return{
+    name:mesh.name||"Unnamed Object",
+    building:building?.[1]||"",
+    floor:floor?.[1]||"",
+    unit:unit?.[1]||""
+  };
 }
-function syncGlow(){ const a=new Set([selected,hovered].filter(Boolean));
-  for(const m of [...origEmissive.keys()]) if(!a.has(m)) setGlow(m,false);
-  for(const m of a) setGlow(m,true); }
+
+// ======================================
+// HOVER MATERIAL
+// ======================================
+
+function createHoverMaterial(material){
+  if(!material)return material;
+
+  if(hoverMaterials.has(material)){
+    return hoverMaterials.get(material);
+  }
+
+  const clone=material.clone();
+
+  if(clone.emissive){
+    clone.emissive.setHex(CONFIG.hoverColor);
+    clone.emissiveIntensity=CONFIG.hoverStrength;
+  }else if(clone.color){
+    clone.color.lerp(
+      new THREE.Color(CONFIG.hoverColor),
+      0.35
+    );
+  }
+
+  hoverMaterials.set(material,clone);
+  return clone;
+}
+
+function setHighlight(mesh,enabled){
+  if(!mesh)return;
+
+  const original=originals.get(mesh);
+  if(!original)return;
+
+  if(enabled){
+    mesh.material=Array.isArray(original)
+      ? original.map(createHoverMaterial)
+      : createHoverMaterial(original);
+  }else{
+    mesh.material=original;
+  }
+}
+
+function updateHighlights(previousHover,previousSelected){
+  const previous=new Set(
+    [previousHover,previousSelected].filter(Boolean)
+  );
+
+  const next=new Set(
+    [hovered,selected].filter(Boolean)
+  );
+
+  for(const mesh of previous){
+    if(!next.has(mesh))setHighlight(mesh,false);
+  }
+
+  for(const mesh of next){
+    if(!previous.has(mesh))setHighlight(mesh,true);
+  }
+}
+
+function setHovered(mesh){
+  if(hovered===mesh)return;
+
+  const oldHover=hovered;
+  const oldSelected=selected;
+
+  hovered=mesh;
+  updateHighlights(oldHover,oldSelected);
+}
 
 function setSelected(mesh){
-  selected=mesh; syncGlow();
-  const popup=$('popup'); if(!mesh){popup.style.display='none';return}
-  const d=meta.get(mesh);
-  $('title').textContent=label(d);
-  $('buildingDetail').textContent=d.building?`Building ${d.building}`:'Not identified';
-  $('floorDetail').textContent=d.floor?`Floor ${d.floor}`:'Not identified';
-  $('unitDetail').textContent=d.unit?`Unit ${d.unit}`:'Not identified';
-  $('objectName').textContent=d.name; popup.style.display='block';
-  focusOn([mesh]);
-}
-$('close').addEventListener('click',()=>setSelected(null));
+  const oldHover=hovered;
+  const oldSelected=selected;
 
-function boundsOf(list){
-  let min=null,max=null;
-  for(const m of list){ const b=boxes.get(m); if(!b) continue;
-    min=min?BABYLON.Vector3.Minimize(min,b.min):b.min.clone();
-    max=max?BABYLON.Vector3.Maximize(max,b.max):b.max.clone(); }
-  if(!min) return null;
-  const center=min.add(max).scale(0.5), size=max.subtract(min);
-  return { center, size, radius: size.length()/2 };
-}
-function focusOn(list){
-  const b=boundsOf(list); if(!b) return;
-  camera.setTarget(b.center);
-  const fit=b.radius/Math.sin((camera.fov/2)); camera.radius=Math.max(fit*0.9, b.radius*1.6, modelScale*0.02);
-}
-function applyFilters(){
-  const b=buildingSelect.value, f=floorSelect.value;
-  setSelectedSilent(); hovered=null; syncGlow(); $('tooltip').style.display='none';
-  for(const mesh of meshes){ const d=meta.get(mesh);
-    if(d.isSite||!d.building){ mesh.isVisible=true; continue }
-    mesh.isVisible=(!b||d.building===b)&&(!f||d.floor===f); }
-}
-function setSelectedSilent(){ selected=null; const p=$('popup'); if(p)p.style.display='none'; }
-function fillSelect(sel,values,first){ sel.innerHTML=''; const o=document.createElement('option'); o.value=''; o.textContent=first; sel.appendChild(o);
-  for(const v of values){ const op=document.createElement('option'); op.value=v; op.textContent=`${sel===buildingSelect?'Building':'Floor'} ${v}`; sel.appendChild(op);} }
-buildingSelect.addEventListener('change',()=>{applyFilters(); const v=selectable.filter(m=>m.isVisible); if(v.length)focusOn(v)});
-floorSelect.addEventListener('change',()=>{applyFilters(); const v=selectable.filter(m=>m.isVisible); if(v.length)focusOn(v)});
-$('reset').addEventListener('click',()=>{ buildingSelect.value=''; floorSelect.value=''; search.value=''; results.style.display='none';
-  applyFilters(); camera.alpha=home.alpha; camera.beta=home.beta; camera.radius=home.radius; camera.setTarget(home.target.clone()); });
-$('zoomIn').addEventListener('click',()=>{ camera.radius=Math.max(camera.lowerRadiusLimit||1, camera.radius*0.85) });
-$('zoomOut').addEventListener('click',()=>{ camera.radius=Math.min(camera.upperRadiusLimit||1e9, camera.radius/0.85) });
+  selected=mesh;
+  updateHighlights(oldHover,oldSelected);
 
-search.addEventListener('input',()=>{
-  const q=search.value.trim().toLowerCase(); results.innerHTML='';
-  if(!q){results.style.display='none';return}
-  const found=selectable.filter(m=>{const d=meta.get(m);return[d.name,d.building&&`building ${d.building}`,d.floor&&`floor ${d.floor}`,d.unit&&`unit ${d.unit}`].join(' ').toLowerCase().includes(q)}).slice(0,15);
-  if(!found.length){const e=document.createElement('div');e.className='result';e.textContent='No matching model part';results.appendChild(e)}
-  for(const mesh of found){ const d=meta.get(mesh),btn=document.createElement('button'); btn.className='result';
-    btn.textContent=[d.unit?`Unit ${d.unit}`:d.name,d.building?`Building ${d.building}`:null,d.floor?`Floor ${d.floor}`:null].filter(Boolean).join(' · ');
-    btn.addEventListener('click',()=>{ buildingSelect.value=d.building; floorSelect.value=d.floor; applyFilters(); mesh.isVisible=true; setSelected(mesh); search.value=btn.textContent; results.style.display='none'; });
-    results.appendChild(btn); }
-  results.style.display='block';
-});
-document.addEventListener('pointerdown',e=>{ if(!e.target.closest('.search')) results.style.display='none' });
-
-/* Picking / hover */
-scene.onPointerObservable.add(pointerInfo=>{
-  const type=pointerInfo.type;
-  if(type===BABYLON.PointerEventTypes.POINTERDOWN){ downPos={x:scene.pointerX,y:scene.pointerY}; }
-  if(type===BABYLON.PointerEventTypes.POINTERMOVE){
-    if(pointerInfo.event && pointerInfo.event.buttons){ if(hovered){hovered=null;syncGlow()} $('tooltip').style.display='none'; return }
-    const pick=scene.pick(scene.pointerX,scene.pointerY,m=>selectable.includes(m)&&m.isVisible);
-    const mesh=pick&&pick.hit?pick.pickedMesh:null;
-    if(mesh!==hovered){ hovered=mesh; syncGlow(); }
-    const t=$('tooltip');
-    if(!mesh){ t.style.display='none'; canvas.style.cursor='grab'; }
-    else{ const d=meta.get(mesh);
-      t.textContent=[d.unit?`Unit ${d.unit}`:null,d.building?`Building ${d.building}`:null,d.floor?`Floor ${d.floor}`:null].filter(Boolean).join(' · ')||d.name;
-      t.style.display='block';
-      t.style.left=Math.max(4,Math.min(scene.pointerX+14,innerWidth-245))+'px';
-      t.style.top=Math.max(4,Math.min(scene.pointerY+14,innerHeight-45))+'px';
-      canvas.style.cursor='pointer'; }
+  if(!mesh){
+    popup.style.display="none";
+    return;
   }
-  if(type===BABYLON.PointerEventTypes.POINTERUP){
-    if(!downPos) return;
-    const dragged=Math.hypot(scene.pointerX-downPos.x,scene.pointerY-downPos.y)>5; downPos=null; if(dragged) return;
-    const pick=scene.pick(scene.pointerX,scene.pointerY,m=>selectable.includes(m)&&m.isVisible);
-    if(pick&&pick.hit) setSelected(pick.pickedMesh);
+
+  const data=metadata.get(mesh);
+
+  unitTitle.textContent=data.unit
+    ? "Unit "+data.unit
+    : data.name;
+
+  unitInfo.textContent=[
+    data.building?"Building: "+data.building:null,
+    data.floor?"Floor: "+data.floor:null,
+    "Object: "+data.name
+  ].filter(Boolean).join(" | ");
+
+  popup.style.display="block";
+}
+
+$("close").onclick=()=>setSelected(null);
+
+// ======================================
+// RAYCASTING
+// ======================================
+
+function pick(event){
+  if(!modelReady)return null;
+
+  const rect=renderer.domElement.getBoundingClientRect();
+
+  pointer.x=((event.clientX-rect.left)/rect.width)*2-1;
+  pointer.y=-((event.clientY-rect.top)/rect.height)*2+1;
+
+  raycaster.setFromCamera(pointer,camera);
+
+  const hits=raycaster.intersectObjects(
+    selectableMeshes,
+    false
+  );
+
+  return hits.length?hits[0].object:null;
+}
+
+function showTooltip(mesh,event){
+  if(!mesh){
+    tooltip.style.display="none";
+    return;
   }
-});
 
-/* ===== Load the same GLB ===== */
-$('loadStatus').textContent='Loading 3D building model…';
-BABYLON.SceneLoader.AppendAsync('', MODEL, scene, evt=>{
-  if(evt.lengthComputable){ const p=Math.min(99,Math.round(evt.loaded/evt.total*100)); $('loadBar').style.width=p+'%'; $('loadStatus').textContent=`Loading 3D building model… ${p}%`; }
-  else { $('loadBar').style.width='99%'; $('loadStatus').textContent=`Loading 3D building model… ${(evt.loaded/1048576).toFixed(1)} MB`; }
-}).then(()=>{
-  let worldMin=null, worldMax=null;
-  for(const mesh of scene.meshes){
-    if(!mesh.getBoundingInfo) continue;
-    meshes.push(mesh);
-    const d=parseName(mesh.name||''); meta.set(mesh,d);
-    mesh.isPickable = !!d.building && !d.isSite;
-    /* Clone material per selectable mesh so highlight never leaks to siblings */
-    if(d.building && !d.isSite && mesh.material){ mesh.material = mesh.material.clone(mesh.name+'_mat'); selectable.push(mesh); }
-    const bi=mesh.getBoundingInfo(); boxes.set(mesh,{min:bi.boundingBox.minimumWorld.clone(),max:bi.boundingBox.maximumWorld.clone()});
-    worldMin=worldMin?BABYLON.Vector3.Minimize(worldMin,bi.boundingBox.minimumWorld):bi.boundingBox.minimumWorld.clone();
-    worldMax=worldMax?BABYLON.Vector3.Maximize(worldMax,bi.boundingBox.maximumWorld):bi.boundingBox.maximumWorld.clone();
+  const data=metadata.get(mesh);
+
+  tooltip.textContent=data.unit
+    ? "Unit "+data.unit
+    : data.name;
+
+  tooltip.style.display="block";
+
+  tooltip.style.left=
+    Math.min(event.clientX+14,innerWidth-180)+"px";
+
+  tooltip.style.top=
+    Math.min(event.clientY+14,innerHeight-50)+"px";
+}
+
+// ======================================
+// POINTER EVENTS
+// ======================================
+
+renderer.domElement.addEventListener(
+  "pointerdown",
+  event=>{
+    pointerDown={
+      x:event.clientX,
+      y:event.clientY
+    };
   }
-  const nums=(a,b)=>Number(a)-Number(b);
-  const buildings=[...new Set(selectable.map(m=>meta.get(m).building).filter(Boolean))].sort(nums);
-  const floors=[...new Set(selectable.map(m=>meta.get(m).floor).filter(Boolean))].sort(nums);
-  fillSelect(buildingSelect,buildings,'All buildings'); fillSelect(floorSelect,floors,'All floors');
+);
 
-  const center=worldMin.add(worldMax).scale(0.5), size=worldMax.subtract(worldMin);
-  modelScale=Math.max(size.x,size.y,size.z,1);
-  home.target=center.clone();
-  home.radius=modelScale*2.1; home.alpha=-Math.PI/4; home.beta=Math.PI/3.2;
-  camera.setTarget(center); camera.alpha=home.alpha; camera.beta=home.beta; camera.radius=home.radius;
-  camera.minZ=Math.max(modelScale/3000,0.01); camera.maxZ=modelScale*30;
-  camera.lowerRadiusLimit=modelScale*0.05; camera.upperRadiusLimit=modelScale*4;
-  sun.position=center.add(new BABYLON.Vector3(100,160,90));
-  applyFilters();
-  $('loadStatus').textContent=`Ready · ${buildings.length} buildings · ${selectable.length} selectable model parts`;
-  $('loadBar').style.width='100%';
-  setTimeout(()=>{const o=$('loading');o.style.opacity='0';setTimeout(()=>o.remove(),350)},250);
-  console.info('Babylon.js viewer loaded',{buildings:buildings.length,floors:floors.length,selectable:selectable.length});
-}).catch(err=>{ console.error(err); showFatal('Unable to load assets/models/Building_Rebuild.glb. Keep assets/models next to this file, check capitalisation (GitHub Pages is case-sensitive), open over HTTP/HTTPS.'); });
+renderer.domElement.addEventListener(
+  "pointermove",
+  event=>{
+    if(event.buttons){
+      setHovered(null);
+      tooltip.style.display="none";
+      return;
+    }
 
-engine.runRenderLoop(()=>scene.render());
-addEventListener('resize',()=>engine.resize());
+    const now=performance.now();
+
+    if(now-lastHoverTime<CONFIG.hoverInterval){
+      return;
+    }
+
+    lastHoverTime=now;
+
+    const mesh=pick(event);
+    setHovered(mesh);
+    showTooltip(mesh,event);
+
+    renderer.domElement.style.cursor=
+      mesh?"pointer":"grab";
+  }
+);
+
+renderer.domElement.addEventListener(
+  "pointerleave",
+  ()=>{
+    setHovered(null);
+    tooltip.style.display="none";
+  }
+);
+
+renderer.domElement.addEventListener(
+  "pointerup",
+  event=>{
+    if(!pointerDown)return;
+
+    const distance=Math.hypot(
+      event.clientX-pointerDown.x,
+      event.clientY-pointerDown.y
+    );
+
+    pointerDown=null;
+
+    if(distance>5)return;
+
+    const mesh=pick(event);
+
+    if(mesh)setSelected(mesh);
+  }
+);
+
+// ======================================
+// CAMERA ANIMATION
+// ======================================
+
+function animateCamera(position,target){
+  transition={
+    start:performance.now(),
+    fromPosition:camera.position.clone(),
+    toPosition:position.clone(),
+    fromTarget:controls.target.clone(),
+    toTarget:target.clone()
+  };
+}
+
+function getBounds(list){
+  if(!list.length)return null;
+
+  const box=new THREE.Box3();
+
+  for(const mesh of list){
+    box.expandByObject(mesh);
+  }
+
+  if(box.isEmpty())return null;
+
+  return{
+    center:box.getCenter(new THREE.Vector3()),
+    size:box.getSize(new THREE.Vector3())
+  };
+}
+
+function focusMeshes(list){
+  const bounds=getBounds(list);
+  if(!bounds)return;
+
+  const direction=camera.position.clone()
+    .sub(controls.target)
+    .normalize();
+
+  const radius=Math.max(
+    bounds.size.length()*1.2,
+    0.1
+  );
+
+  animateCamera(
+    bounds.center.clone().addScaledVector(
+      direction,
+      radius
+    ),
+    bounds.center
+  );
+}
+
+// ======================================
+// FILTERS
+// ======================================
+
+function setOptions(select,values,label){
+  select.innerHTML="";
+  select.add(new Option(label,""));
+
+  values.forEach(value=>{
+    select.add(new Option(value,value));
+  });
+}
+
+function updateFloors(){
+  const building=buildingSelect.value;
+
+  const floors=[...new Set(
+    meshes
+      .filter(mesh=>
+        !building ||
+        metadata.get(mesh).building===building
+      )
+      .map(mesh=>metadata.get(mesh).floor)
+      .filter(Boolean)
+  )];
+
+  floors.sort((a,b)=>
+    a.localeCompare(b,undefined,{numeric:true})
+  );
+
+  setOptions(floorSelect,floors,"All Floors");
+}
+
+function applyFilter(){
+  const building=buildingSelect.value;
+  const floor=floorSelect.value;
+
+  setHovered(null);
+  setSelected(null);
+
+  for(const mesh of meshes){
+    const data=metadata.get(mesh);
+
+    mesh.visible=
+      !data.building ||
+      ((!building||data.building===building)&&
+       (!floor||data.floor===floor));
+  }
+}
+
+function resetView(){
+  if(!modelReady)return;
+
+  buildingSelect.value="";
+  updateFloors();
+  floorSelect.value="";
+
+  applyFilter();
+
+  animateCamera(homePosition,homeTarget);
+}
+
+buildingSelect.onchange=()=>{
+  updateFloors();
+  applyFilter();
+
+  if(buildingSelect.value){
+    focusMeshes(meshes.filter(m=>m.visible));
+  }else{
+    resetView();
+  }
 };
+
+floorSelect.onchange=()=>{
+  applyFilter();
+  focusMeshes(meshes.filter(m=>m.visible));
+};
+
+$("reset").onclick=resetView;
+
+// ======================================
+// SEARCH
+// ======================================
+
+const searchInput=$("search");
+const resultsBox=$("results");
+
+searchInput.addEventListener("input",()=>{
+  const query=searchInput.value.trim().toLowerCase();
+  resultsBox.innerHTML="";
+
+  if(!query){
+    resultsBox.style.display="none";
+    return;
+  }
+
+  const found=selectableMeshes.filter(mesh=>{
+    const data=metadata.get(mesh);
+    return [
+      data.name,
+      data.building?"building "+data.building:"",
+      data.floor?"floor "+data.floor:"",
+      data.unit?"unit "+data.unit:""
+    ].join(" ").toLowerCase().includes(query);
+  }).slice(0,15);
+
+  if(!found.length){
+    const empty=document.createElement("div");
+    empty.style.cssText="padding:9px 10px;font-size:12px;color:#777";
+    empty.textContent="No matching model part";
+    resultsBox.appendChild(empty);
+  }
+
+  for(const mesh of found){
+    const data=metadata.get(mesh);
+    const button=document.createElement("button");
+    button.textContent=[
+      data.unit?"Unit "+data.unit:data.name,
+      data.building?"Building "+data.building:null,
+      data.floor?"Floor "+data.floor:null
+    ].filter(Boolean).join(" | ");
+
+    button.addEventListener("click",()=>{
+      buildingSelect.value=data.building;
+      updateFloors();
+      floorSelect.value=data.floor;
+      applyFilter();
+      mesh.visible=true;
+      setSelected(mesh);
+      focusMeshes([mesh]);
+      searchInput.value=button.textContent;
+      resultsBox.style.display="none";
+    });
+
+    resultsBox.appendChild(button);
+  }
+
+  resultsBox.style.display="block";
+});
+
+document.addEventListener("pointerdown",event=>{
+  if(!event.target.closest(".search")){
+    resultsBox.style.display="none";
+  }
+});
+
+$("zoomIn").onclick=()=>{
+  transition=null;
+  const offset=camera.position.clone()
+    .sub(controls.target);
+
+  camera.position.copy(controls.target)
+    .addScaledVector(offset,0.65);
+
+  controls.update();
+};
+
+$("zoomOut").onclick=()=>{
+  transition=null;
+  const offset=camera.position.clone()
+    .sub(controls.target);
+
+  camera.position.copy(controls.target)
+    .addScaledVector(offset,1/0.65);
+
+  controls.update();
+};
+
+// ======================================
+// GLTF + DRACO
+// ======================================
+
+const draco=new DRACOLoader();
+
+draco.setDecoderPath(
+  "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/"
+);
+
+draco.setWorkerLimit(2);
+
+const loader=new GLTFLoader();
+loader.setDRACOLoader(draco);
+loader.setMeshoptDecoder(MeshoptDecoder);
+
+// ======================================
+// LOAD MODEL
+// ======================================
+
+const loadStart=performance.now();
+
+loader.load(
+  CONFIG.model,
+
+  gltf=>{
+    model=gltf.scene;
+    scene.add(model);
+
+    const maxAnisotropy=renderer.capabilities.getMaxAnisotropy();
+    const seenTextures=new Set();
+
+    model.traverse(object=>{
+      if(!object.isMesh)return;
+
+      meshes.push(object);
+      selectableMeshes.push(object);
+
+      metadata.set(object,getMetadata(object));
+      originals.set(object,object.material);
+
+      object.frustumCulled=true;
+
+      // Creased normals: flat walls shade flat — kills the dark diagonal
+      // triangle patches caused by the GLB's missing tangents.
+      try{
+        if(object.geometry?.attributes.position && object.geometry?.attributes.normal){
+          const g=toCreasedNormals(object.geometry,Math.PI/3);
+          object.geometry.dispose();
+          object.geometry=g;
+        }
+      }catch(e){ console.warn("Creased normals skipped for",object.name,e); }
+
+      // Enforce texture colour spaces (colour = sRGB, data = linear),
+      // max anisotropy, full IBL strength, no fake metalness on buildings.
+      for(const material of (Array.isArray(object.material)?object.material:[object.material])){
+        if(!material)continue;
+        if("envMapIntensity" in material)material.envMapIntensity=1.0;
+        if(material.isMeshStandardMaterial && !material.metalnessMap && material.metalness>0.05)material.metalness=0;
+        const fixTex=(tex,space)=>{
+          if(!tex||seenTextures.has(tex.uuid+space))return;
+          seenTextures.add(tex.uuid+space);
+          tex.colorSpace=space;
+          tex.anisotropy=maxAnisotropy;
+          tex.needsUpdate=true;
+        };
+        fixTex(material.map,THREE.SRGBColorSpace);
+        fixTex(material.emissiveMap,THREE.SRGBColorSpace);
+        fixTex(material.normalMap,THREE.NoColorSpace);
+        fixTex(material.roughnessMap,THREE.NoColorSpace);
+        fixTex(material.metalnessMap,THREE.NoColorSpace);
+        fixTex(material.aoMap,THREE.NoColorSpace);
+        material.needsUpdate=true;
+      }
+    });
+
+    const buildings=[...new Set(
+      meshes
+        .map(mesh=>metadata.get(mesh).building)
+        .filter(Boolean)
+    )];
+
+    buildings.sort((a,b)=>
+      a.localeCompare(b,undefined,{numeric:true})
+    );
+
+    setOptions(buildingSelect,buildings,"All Buildings");
+    updateFloors();
+
+    const bounds=new THREE.Box3().setFromObject(model);
+    const center=bounds.getCenter(new THREE.Vector3());
+    const size=bounds.getSize(new THREE.Vector3());
+
+    const maxSize=Math.max(size.x,size.y,size.z,1);
+    const distance=maxSize*2;
+
+    homeTarget.copy(center);
+
+    homePosition.copy(center).add(
+      new THREE.Vector3(
+        distance,
+        distance*.7,
+        distance
+      )
+    );
+
+    camera.position.copy(homePosition);
+    controls.target.copy(center);
+
+    camera.near=Math.max(maxSize/1000,.01);
+    camera.far=maxSize*20;
+    camera.updateProjectionMatrix();
+
+    controls.minDistance=maxSize*.05;
+    controls.maxDistance=maxSize*15;
+
+    controls.update();
+
+    modelReady=true;
+    loading.style.display="none";
+
+    console.log("Model loaded",{
+      meshes:meshes.length,
+      loadSeconds:(
+        (performance.now()-loadStart)/1000
+      ).toFixed(2)
+    });
+
+    draco.dispose();
+  },
+
+  progress=>{
+    if(progress.total){
+      const percent=Math.round(
+        progress.loaded/progress.total*100
+      );
+
+      bar.style.width=percent+"%";
+      status.textContent="Loading model: "+percent+"%";
+    }else{
+      status.textContent=
+        (progress.loaded/1048576).toFixed(1)+" MB loaded";
+    }
+  },
+
+  error=>{
+    console.error(error);
+    status.textContent="Failed to load GLB. Check console.";
+  }
+);
+
+// ======================================
+// RESIZE
+// ======================================
+
+window.addEventListener("resize",resizeRenderer);
+
+// ======================================
+// RENDER LOOP
+// ======================================
+
+function animate(){
+  requestAnimationFrame(animate);
+
+  if(transition){
+    const t=Math.min(
+      (performance.now()-transition.start)/
+      CONFIG.animationDuration,
+      1
+    );
+
+    const eased=t*t*(3-2*t);
+
+    camera.position.lerpVectors(
+      transition.fromPosition,
+      transition.toPosition,
+      eased
+    );
+
+    controls.target.lerpVectors(
+      transition.fromTarget,
+      transition.toTarget,
+      eased
+    );
+
+    if(t>=1)transition=null;
+  }
+
+  controls.update();
+  renderer.render(scene,camera);
+}
+
+animate();
+
 </script>
-<script>window.__babylonBoot();</script>
 </body>
 </html>
+
