@@ -1,0 +1,1322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>3D GLTF Viewer - first glb</title>
+    <style>
+        html, body {
+            margin: 0;
+            height: 100%;
+            overflow: hidden;
+            background: #1a1a1a;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+        #canvas-container {
+            width: 100vw;
+            height: 100vh;
+            display: block;
+            touch-action: none;
+        }
+        #mobile-toggle-btn {
+            display: none;
+            position: absolute;
+            top: 12px;
+            left: 12px;
+            z-index: 12;
+            width: auto;
+            margin: 0;
+            padding: 8px 12px;
+            background: rgba(18, 20, 24, 0.92);
+            color: #f3f4f6;
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            border-radius: 8px;
+            font-size: 12px;
+            font-weight: 600;
+            backdrop-filter: blur(6px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+        }
+        #ui-overlay {
+            position: absolute;
+            top: 16px;
+            left: 16px;
+            width: 270px;
+            max-height: calc(100vh - 32px);
+            overflow-y: auto;
+            box-sizing: border-box;
+            background: rgba(18, 20, 24, 0.90);
+            color: #f3f4f6;
+            padding: 14px 16px;
+            border-radius: 8px;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            backdrop-filter: blur(6px);
+            font-size: 13px;
+            z-index: 11;
+        }
+        #ui-overlay h1 { margin: 0 0 4px; font-size: 15px; font-weight: 600; }
+        #ui-overlay p { margin: 0 0 10px; font-size: 12px; color: #9ca3af; }
+        label { display: block; font-size: 11px; color: #d1d5db; margin-bottom: 4px; }
+        select, button {
+            width: 100%;
+            background: #272a30;
+            color: #fff;
+            border: 1px solid #3f444e;
+            border-radius: 5px;
+            padding: 7px 8px;
+            font-size: 12px;
+            cursor: pointer;
+            margin-bottom: 8px;
+            box-sizing: border-box;
+        }
+        button {
+            background: #2563eb;
+            border-color: #3b82f6;
+            font-weight: 500;
+            margin-bottom: 6px;
+        }
+        button:hover:not(:disabled) { background: #1d4ed8; }
+        button:disabled, select:disabled { opacity: 0.5; cursor: default; }
+        #status-text { font-size: 11px; color: #93c5fd; line-height: 1.4; }
+        #loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #fff;
+            background: rgba(0, 0, 0, 0.85);
+            padding: 16px 22px;
+            border-radius: 8px;
+            font-size: 13px;
+            text-align: center;
+            width: 82%;
+            max-width: 320px;
+            z-index: 20;
+            line-height: 1.45;
+        }
+        #loading.error { background: rgba(127, 29, 29, 0.94); }
+        .field-label { text-transform: uppercase; letter-spacing: .08em; font-size: 10px; font-weight: 700; color: #9ca3af; }
+        .search { position: relative; margin-bottom: 8px; }
+        .search input {
+            width: 100%;
+            box-sizing: border-box;
+            background: #272a30;
+            color: #fff;
+            border: 1px solid #3f444e;
+            border-radius: 5px;
+            padding: 7px 8px;
+            font-size: 12px;
+            outline: none;
+        }
+        .search input:focus, select:focus { border-color: #3b82f6; }
+        .results {
+            display: none;
+            position: absolute;
+            top: 34px;
+            left: 0;
+            right: 0;
+            max-height: 160px;
+            overflow: auto;
+            background: #1f2228;
+            border: 1px solid #3f444e;
+            border-radius: 6px;
+            z-index: 15;
+        }
+        .result {
+            display: block;
+            width: 100%;
+            margin: 0;
+            padding: 8px 10px;
+            text-align: left;
+            background: transparent;
+            border: 0;
+            border-bottom: 1px solid #2d3139;
+            border-radius: 0;
+            font-size: 11px;
+            color: #e5e7eb;
+            font-weight: 400;
+        }
+        .result:hover, .result.active { background: #2b3a55 !important; }
+        .result:last-child { border-bottom: 0; }
+        .toolbar {
+            position: absolute;
+            top: 16px;
+            right: 16px;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            padding: 5px;
+            background: rgba(18, 20, 24, 0.90);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            border-radius: 8px;
+            backdrop-filter: blur(6px);
+            z-index: 12;
+        }
+        .toolbar button {
+            width: auto;
+            min-width: 34px;
+            margin: 0;
+            padding: 6px 9px;
+            background: transparent;
+            border-color: transparent;
+            font-size: 13px;
+        }
+        .toolbar button:hover:not(:disabled) { background: #272a30; }
+        .toolbar .sep { width: 1px; height: 18px; background: rgba(255, 255, 255, .15); }
+        #tooltip {
+            display: none;
+            position: fixed;
+            z-index: 14;
+            pointer-events: none;
+            background: #0b0d10;
+            color: #fff;
+            padding: 7px 10px;
+            border-radius: 6px;
+            font-size: 11px;
+            font-weight: 600;
+            max-width: 250px;
+            border: 1px solid rgba(255, 255, 255, .15);
+        }
+        #popup {
+            display: none;
+            position: absolute;
+            top: 74px;
+            right: 16px;
+            width: 270px;
+            box-sizing: border-box;
+            padding: 14px;
+            background: rgba(18, 20, 24, 0.94);
+            color: #f3f4f6;
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            border-radius: 8px;
+            backdrop-filter: blur(6px);
+            z-index: 10;
+        }
+        .popup-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+        .popup-kicker { font-size: 9px; text-transform: uppercase; letter-spacing: .12em; font-weight: 700; color: #9ca3af; }
+        .popup-title { font-size: 15px; margin: 3px 0 9px; overflow-wrap: anywhere; }
+        #close { width: 26px; height: 26px; padding: 0; margin: 0; flex: none; background: #272a30; border-color: #3f444e; }
+        .details { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+        .detail { padding: 6px 7px; border-radius: 6px; background: #23262c; }
+        .detail span { display: block; font-size: 9px; color: #9ca3af; margin-bottom: 2px; }
+        .detail strong { font-size: 11px; }
+        .mesh-name { margin-top: 8px; font: 10px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: #9ca3af; overflow-wrap: anywhere; }
+        .instruction {
+            position: absolute;
+            bottom: 14px;
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 7px 13px;
+            border-radius: 999px;
+            background: rgba(18, 20, 24, 0.8);
+            color: #9ca3af;
+            font-size: 10px;
+            white-space: nowrap;
+            pointer-events: none;
+            z-index: 10;
+        }
+        @media (max-width: 680px) {
+            #mobile-toggle-btn { display: inline-flex; align-items: center; gap: 6px; }
+            .toolbar { top: 12px; right: 12px; }
+            #ui-overlay { top: 54px; left: 12px; right: 12px; width: auto; max-height: 62vh; }
+            #ui-overlay.collapsed { display: none; }
+            #popup { top: auto; left: 12px; right: 12px; bottom: 14px; width: auto; padding: 12px; }
+            .instruction { display: none; }
+        }
+    </style>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.169.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.169.0/examples/jsm/"
+            }
+        }
+    </script>
+</head>
+<body>
+
+    <button id="mobile-toggle-btn" aria-expanded="false" aria-controls="ui-overlay">&#9776; Filters</button>
+
+    <div id="ui-overlay" class="collapsed">
+        <h1 id="modelTitle">first glb.gltf</h1>
+        <p>Select a building unit to view details</p>
+
+        <label class="field-label" for="buildingFilter">Building</label>
+        <select id="buildingFilter" disabled><option value="">All buildings</option></select>
+
+        <label class="field-label" for="floorFilter">Floor</label>
+        <select id="floorFilter" disabled><option value="">All floors</option></select>
+
+        <div class="search">
+            <input id="search" type="search" placeholder="Search building, floor, or unit..." aria-label="Search building or unit" autocomplete="off">
+            <div class="results" id="results"></div>
+        </div>
+
+        <label class="field-label" for="camera-select">Saved Camera Views</label>
+        <select id="camera-select" disabled>
+            <option value="default">Default Overview</option>
+        </select>
+
+        <button id="toggle-fix-btn" disabled>Clean Siding Material: ON</button>
+        <div id="status-text">Loading model...</div>
+    </div>
+
+    <nav class="toolbar" aria-label="View controls">
+        <button id="zoomIn" title="Zoom in (+)" aria-label="Zoom in">+</button>
+        <button id="zoomOut" title="Zoom out (-)" aria-label="Zoom out">&minus;</button>
+        <i class="sep"></i>
+        <button id="reset" title="Reset view (R)" aria-label="Reset view">&#8634; Reset</button>
+    </nav>
+
+    <div class="instruction">Drag to rotate &middot; Right-drag to pan &middot; Scroll to zoom &middot; Click a unit &middot; Esc to clear &middot; R to reset</div>
+    <div id="tooltip" role="tooltip"></div>
+
+    <aside id="popup" aria-live="polite">
+        <div class="popup-top">
+            <div>
+                <div class="popup-kicker">Selected model part</div>
+                <h2 class="popup-title" id="title">Unit</h2>
+            </div>
+            <button id="close" aria-label="Close details">&times;</button>
+        </div>
+        <div class="details">
+            <div class="detail"><span>Building</span><strong id="buildingDetail">-</strong></div>
+            <div class="detail"><span>Floor</span><strong id="floorDetail">-</strong></div>
+            <div class="detail"><span>Unit</span><strong id="unitDetail">-</strong></div>
+        </div>
+        <div class="mesh-name" id="objectName"></div>
+    </aside>
+
+    <div id="loading">Loading first glb.gltf...</div>
+    <div id="canvas-container"></div>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+        import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+        import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+        import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+        const PRIMARY_MODEL_URL = './first glb.gltf';
+        const FALLBACK_MODEL_URL = './assets/models/first glb.glb';
+
+        const IS_MOBILE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || window.innerWidth <= 680;
+
+        // Dark vertical wall panel detection
+        const MAX_ABS_NORMAL_Y = 0.22;
+        const MIN_WORLD_AREA = 0.035;
+        const MAX_LUMA = 0.24;
+        const MAX_SATURATION = 0.07;
+        const UV_WORLD_SCALE = 0.34; // Slightly wider slat pitch prevents moiré wave interference
+
+        const SAMPLE_TEXTURE_SIZE = IS_MOBILE ? 512 : 1024;
+        const DEFAULT_FOV = 45;
+        const SHADOW_MAP_SIZE = IS_MOBILE ? 1024 : 4096;
+
+        const SITE_LAYER_ORDER = [
+            [/Site_Grass/i, 0],
+            [/Site_Road/i, 1],
+            [/Site_Paving/i, 2],
+            [/Site_Sidewalk/i, 2],
+            [/Site_Curb/i, 3]
+        ];
+
+        const GLOW_COLOR = new THREE.Color(0.05, 0.35, 0.28);
+
+        const $ = (id) => document.getElementById(id);
+        const loadingEl = $('loading');
+        const statusEl = $('status-text');
+        const cameraSelect = $('camera-select');
+        const toggleBtn = $('toggle-fix-btn');
+        const buildingSelect = $('buildingFilter');
+        const floorSelect = $('floorFilter');
+        const searchInput = $('search');
+        const resultsEl = $('results');
+        const tooltipEl = $('tooltip');
+        const popupEl = $('popup');
+        const uiOverlay = $('ui-overlay');
+        const mobileToggleBtn = $('mobile-toggle-btn');
+
+        mobileToggleBtn.addEventListener('click', () => {
+            const isCollapsed = uiOverlay.classList.toggle('collapsed');
+            mobileToggleBtn.setAttribute('aria-expanded', String(!isCollapsed));
+            mobileToggleBtn.innerHTML = isCollapsed ? '&#9776; Filters' : '&times; Close';
+        });
+
+        const secs = () => (performance.now() / 1000).toFixed(1) + 's';
+        const marks = {};
+
+        /* ---------- Renderer / Scene ---------- */
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x22252a);
+
+        const camera = new THREE.PerspectiveCamera(DEFAULT_FOV, window.innerWidth / window.innerHeight, 0.1, 2000);
+
+        const renderer = new THREE.WebGLRenderer({
+            antialias: true, // Keep MSAA active so brick & vertical siding lines stay crisp without curved moiré rings
+            powerPreference: 'high-performance',
+            logarithmicDepthBuffer: !IS_MOBILE
+        });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.05;
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = IS_MOBILE ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+        renderer.shadowMap.autoUpdate = false;
+        container.appendChild(renderer.domElement);
+
+        renderer.domElement.addEventListener('webglcontextlost', (e) => {
+            e.preventDefault();
+            loadingEl.style.display = 'block';
+            loadingEl.classList.add('error');
+            loadingEl.textContent = 'GPU context lost due to memory limits. Please reload the page.';
+        });
+
+        const pmremGenerator = new THREE.PMREMGenerator(renderer);
+        const roomEnv = new RoomEnvironment();
+        scene.environment = pmremGenerator.fromScene(roomEnv, 0.04).texture;
+        roomEnv.dispose();
+        pmremGenerator.dispose();
+
+        const dirLight = new THREE.DirectionalLight(0xffffff, 1.65);
+        dirLight.position.set(40, 65, 45);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.set(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
+        scene.add(dirLight);
+        scene.add(dirLight.target);
+
+        const fillLight = new THREE.DirectionalLight(0xe0ecff, 0.5);
+        fillLight.position.set(-40, 30, -35);
+        scene.add(fillLight);
+
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.maxPolarAngle = Math.PI * 0.495;
+
+        /* ---------- Render on Demand + Camera Tween ---------- */
+        let needsRender = true;
+        let onFirstRender = null;
+        let tween = null;
+        const requestRender = () => { needsRender = true; };
+        controls.addEventListener('change', requestRender);
+        controls.addEventListener('start', () => { tween = null; });
+
+        const sceneCenter = new THREE.Vector3();
+        let sceneRadius = 100;
+
+        function updateClipPlanes() {
+            const d = camera.position.distanceTo(sceneCenter);
+            const far = d + sceneRadius;
+            const near = Math.max(far / 2000, 0.05);
+            if (Math.abs(camera.far - far) > 1e-3 || Math.abs(camera.near - near) > 1e-5) {
+                camera.far = far;
+                camera.near = near;
+                camera.updateProjectionMatrix();
+            }
+        }
+
+        function flyTo(position, target, endFov = null, ms = 450) {
+            tween = {
+                p0: camera.position.clone(),
+                t0: controls.target.clone(),
+                p1: position.clone(),
+                t1: target.clone(),
+                f0: camera.fov,
+                f1: endFov,
+                start: performance.now(),
+                ms
+            };
+            requestRender();
+        }
+
+        function frame() {
+            requestAnimationFrame(frame);
+            if (tween) {
+                const k = Math.min(1, (performance.now() - tween.start) / tween.ms);
+                const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+                camera.position.lerpVectors(tween.p0, tween.p1, e);
+                controls.target.lerpVectors(tween.t0, tween.t1, e);
+                if (tween.f1 !== null && Math.abs(camera.fov - tween.f1) > 0.01) {
+                    camera.fov = THREE.MathUtils.lerp(tween.f0, tween.f1, e);
+                    camera.updateProjectionMatrix();
+                }
+                if (k >= 1) tween = null;
+                needsRender = true;
+            }
+            const moved = controls.update();
+            if (!needsRender && !moved) return;
+            needsRender = false;
+            updateClipPlanes();
+            renderer.render(scene, camera);
+            if (onFirstRender) {
+                const cb = onFirstRender;
+                onFirstRender = null;
+                cb();
+            }
+        }
+        frame();
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            requestRender();
+        });
+
+        /* ---------- Anti-Moiré 512px Procedural Siding Material ---------- */
+        function createCleanDarkSidingMaterial(maxAnisotropy) {
+            const size = 512;
+            const colorCanvas = document.createElement('canvas');
+            colorCanvas.width = colorCanvas.height = size;
+            const ctx = colorCanvas.getContext('2d');
+
+            const bumpCanvas = document.createElement('canvas');
+            bumpCanvas.width = bumpCanvas.height = size;
+            const bCtx = bumpCanvas.getContext('2d');
+
+            ctx.fillStyle = '#363534';
+            ctx.fillRect(0, 0, size, size);
+            bCtx.fillStyle = '#d4d4d4';
+            bCtx.fillRect(0, 0, size, size);
+
+            // 10 anti-aliased planks per 512px tile prevents curved moiré rings at oblique angles
+            const slats = 10;
+            const step = size / slats;
+            for (let i = 0; i < slats; i++) {
+                const x = i * step;
+
+                // Soft gradient across groove so mipmaps filter smoothly without aliasing rings
+                const grad = ctx.createLinearGradient(x, 0, x + 7, 0);
+                grad.addColorStop(0.0, '#1f1f1e');
+                grad.addColorStop(0.45, '#191918');
+                grad.addColorStop(0.75, '#434240');
+                grad.addColorStop(1.0, i % 2 === 0 ? '#383736' : '#353433');
+
+                ctx.fillStyle = i % 2 === 0 ? '#383736' : '#353433';
+                ctx.fillRect(x, 0, step, size);
+                ctx.fillStyle = grad;
+                ctx.fillRect(x, 0, 7, size);
+
+                const bGrad = bCtx.createLinearGradient(x, 0, x + 7, 0);
+                bGrad.addColorStop(0.0, '#303030');
+                bGrad.addColorStop(0.45, '#181818');
+                bGrad.addColorStop(0.75, '#ececec');
+                bGrad.addColorStop(1.0, '#d4d4d4');
+
+                bCtx.fillStyle = bGrad;
+                bCtx.fillRect(x, 0, 7, size);
+            }
+
+            const map = new THREE.CanvasTexture(colorCanvas);
+            map.colorSpace = THREE.SRGBColorSpace;
+            map.wrapS = map.wrapT = THREE.RepeatWrapping;
+            map.minFilter = THREE.LinearMipmapLinearFilter;
+            map.magFilter = THREE.LinearFilter;
+            map.anisotropy = maxAnisotropy;
+
+            const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+            bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+            bumpMap.minFilter = THREE.LinearMipmapLinearFilter;
+            bumpMap.anisotropy = maxAnisotropy;
+
+            return new THREE.MeshStandardMaterial({
+                map,
+                bumpMap,
+                bumpScale: 0.014,
+                roughness: 0.78,
+                metalness: 0.04
+            });
+        }
+
+        /* ---------- Atlas Sampling ---------- */
+        function extractTexturePixels(texture) {
+            const img = texture && texture.image;
+            if (!img) return null;
+            const w = img.width || img.naturalWidth || img.videoWidth;
+            const h = img.height || img.naturalHeight || img.videoHeight;
+            if (!w || !h) return null;
+
+            const scale = Math.min(1, SAMPLE_TEXTURE_SIZE / Math.max(w, h));
+            const tw = Math.max(1, Math.round(w * scale));
+            const th = Math.max(1, Math.round(h * scale));
+
+            const c = document.createElement('canvas');
+            c.width = tw; c.height = th;
+            const ctx = c.getContext('2d', { willReadFrequently: true });
+            ctx.drawImage(img, 0, 0, tw, th);
+            return {
+                data: ctx.getImageData(0, 0, tw, th).data,
+                width: tw,
+                height: th,
+                flipY: !!texture.flipY
+            };
+        }
+
+        const sample = { luma: 0, sat: 0 };
+        function sampleTriangle(td, u0, v0, u1, v1, u2, v2) {
+            const { data, width, height, flipY } = td;
+            let lumaSum = 0, maxSat = 0;
+            for (let k = 0; k < 4; k++) {
+                let u, v;
+                if (k === 0) { u = (u0 + u1 + u2) / 3; v = (v0 + v1 + v2) / 3; }
+                else if (k === 1) { u = (u0 + u1) * 0.5; v = (v0 + v1) * 0.5; }
+                else if (k === 2) { u = (u1 + u2) * 0.5; v = (v1 + v2) * 0.5; }
+                else { u = (u2 + u0) * 0.5; v = (v2 + v0) * 0.5; }
+
+                u -= Math.floor(u);
+                v -= Math.floor(v);
+                if (flipY) v = 1 - v;
+                const px = Math.min(width - 1, (u * width) | 0);
+                const py = Math.min(height - 1, (v * height) | 0);
+                const i = (py * width + px) * 4;
+                const r = data[i] / 255, g = data[i + 1] / 255, b = data[i + 2] / 255;
+                lumaSum += 0.2126 * r + 0.7152 * g + 0.0722 * b;
+                const sat = Math.max(r, g, b) - Math.min(r, g, b);
+                if (sat > maxSat) maxSat = sat;
+            }
+            sample.luma = lumaSum / 4;
+            sample.sat = maxSat;
+        }
+
+        /* ---------- Geometry Helpers ---------- */
+        function readFloats(attr) {
+            if (!attr.isInterleavedBufferAttribute && attr.array instanceof Float32Array) return attr.array;
+            const n = attr.count, s = attr.itemSize;
+            const out = new Float32Array(n * s);
+            for (let i = 0; i < n; i++) {
+                out[i * s] = attr.getX(i);
+                if (s > 1) out[i * s + 1] = attr.getY(i);
+                if (s > 2) out[i * s + 2] = attr.getZ(i);
+                if (s > 3) out[i * s + 3] = attr.getW(i);
+            }
+            return out;
+        }
+
+        function extendAttribute(attr, srcVerts) {
+            const s = attr.itemSize, n = attr.count, m = srcVerts.length;
+            let Ctor, base, normalized;
+            if (attr.isInterleavedBufferAttribute) {
+                Ctor = Float32Array; base = readFloats(attr); normalized = false;
+            } else {
+                Ctor = attr.array.constructor; base = attr.array; normalized = attr.normalized;
+            }
+            const out = new Ctor((n + m) * s);
+            out.set(base.subarray(0, n * s));
+            for (let k = 0; k < m; k++) {
+                const from = srcVerts[k] * s, to = (n + k) * s;
+                for (let c = 0; c < s; c++) out[to + c] = base[from + c];
+            }
+            return new THREE.BufferAttribute(out, s, normalized);
+        }
+
+        function buildCleanGeometry(node, texData) {
+            const src = node.geometry;
+            const posA = src.attributes.position, uvA = src.attributes.uv;
+            if (!posA || !uvA) return null;
+            if (src.morphAttributes && Object.keys(src.morphAttributes).length) return null;
+
+            const vCount = posA.count;
+            const srcIndex = src.index ? src.index.array : null;
+            const triCount = Math.floor((srcIndex ? src.index.count : vCount) / 3);
+
+            const pos = readFloats(posA);
+            const uv = readFloats(uvA);
+
+            const me = node.matrixWorld.elements;
+            const wp = new Float32Array(vCount * 3);
+            for (let i = 0; i < vCount; i++) {
+                const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2];
+                wp[i * 3]     = me[0] * x + me[4] * y + me[8]  * z + me[12];
+                wp[i * 3 + 1] = me[1] * x + me[5] * y + me[9]  * z + me[13];
+                wp[i * 3 + 2] = me[2] * x + me[6] * y + me[10] * z + me[14];
+            }
+
+            const darkTris = [];
+            const darkUV = [];
+            const triVerts = new Uint32Array(3);
+
+            for (let t = 0; t < triCount; t++) {
+                const a = srcIndex ? srcIndex[t * 3]     : t * 3;
+                const b = srcIndex ? srcIndex[t * 3 + 1] : t * 3 + 1;
+                const c = srcIndex ? srcIndex[t * 3 + 2] : t * 3 + 2;
+
+                const ax = wp[a * 3], ay = wp[a * 3 + 1], az = wp[a * 3 + 2];
+                const e1x = wp[b * 3] - ax, e1y = wp[b * 3 + 1] - ay, e1z = wp[b * 3 + 2] - az;
+                const e2x = wp[c * 3] - ax, e2y = wp[c * 3 + 1] - ay, e2z = wp[c * 3 + 2] - az;
+                const nx = e1y * e2z - e1z * e2y;
+                const ny = e1z * e2x - e1x * e2z;
+                const nz = e1x * e2y - e1y * e2x;
+                const len = Math.sqrt(nx * nx + ny * ny + nz * nz);
+                if (len < 1e-12) continue;
+
+                if (Math.abs(ny / len) >= MAX_ABS_NORMAL_Y) continue;
+                if (len * 0.5 <= MIN_WORLD_AREA) continue;
+
+                sampleTriangle(texData,
+                    uv[a * 2], uv[a * 2 + 1], uv[b * 2], uv[b * 2 + 1], uv[c * 2], uv[c * 2 + 1]);
+                if (!(sample.luma < MAX_LUMA && sample.sat < MAX_SATURATION)) continue;
+
+                const tl = Math.sqrt(nx * nx + nz * nz);
+                if (tl < 1e-9) continue;
+                const tx = nz / tl, tz = -nx / tl;
+
+                darkTris.push(t);
+                triVerts[0] = a; triVerts[1] = b; triVerts[2] = c;
+                for (let k = 0; k < 3; k++) {
+                    const vi = triVerts[k];
+                    darkUV.push(
+                        (wp[vi * 3] * tx + wp[vi * 3 + 2] * tz) * UV_WORLD_SCALE,
+                        wp[vi * 3 + 1] * UV_WORLD_SCALE
+                    );
+                }
+            }
+
+            const darkCount = darkTris.length;
+            if (darkCount === 0) return null;
+
+            const srcVerts = new Uint32Array(darkCount * 3);
+            for (let k = 0; k < darkCount; k++) {
+                const t = darkTris[k];
+                for (let j = 0; j < 3; j++) srcVerts[k * 3 + j] = srcIndex ? srcIndex[t * 3 + j] : t * 3 + j;
+            }
+
+            const isDark = new Uint8Array(triCount);
+            for (let k = 0; k < darkCount; k++) isDark[darkTris[k]] = 1;
+            const index = new Uint32Array(triCount * 3);
+            let w = 0;
+            for (let t = 0; t < triCount; t++) {
+                if (isDark[t]) continue;
+                for (let j = 0; j < 3; j++) index[w++] = srcIndex ? srcIndex[t * 3 + j] : t * 3 + j;
+            }
+            const origIndexCount = w;
+            for (let k = 0; k < darkCount * 3; k++) index[w++] = vCount + k;
+
+            const geom = new THREE.BufferGeometry();
+            for (const name of Object.keys(src.attributes)) {
+                if (name === 'uv') continue;
+                geom.setAttribute(name, extendAttribute(src.attributes[name], srcVerts));
+            }
+            const newUV = new Float32Array((vCount + darkCount * 3) * 2);
+            newUV.set(uv.subarray(0, vCount * 2));
+            newUV.set(darkUV, vCount * 2);
+            geom.setAttribute('uv', new THREE.BufferAttribute(newUV, 2));
+            geom.setIndex(new THREE.BufferAttribute(index, 1));
+
+            if (origIndexCount > 0) {
+                geom.addGroup(0, origIndexCount, 0);
+                geom.addGroup(origIndexCount, darkCount * 3, 1);
+            } else {
+                geom.addGroup(0, darkCount * 3, 0);
+            }
+            if (src.boundingSphere) geom.boundingSphere = src.boundingSphere.clone();
+            if (src.boundingBox) geom.boundingBox = src.boundingBox.clone();
+
+            return { geom, darkCount, hasOriginal: origIndexCount > 0 };
+        }
+
+        /* ---------- Mesh classification / naming ---------- */
+        function tagsOf(node) {
+            const m = Array.isArray(node.material) ? node.material[0] : node.material;
+            return [node.name, node.parent && node.parent.name, m && m.name].filter(Boolean).join(' ');
+        }
+
+        function siteLayer(tag) {
+            for (const [re, order] of SITE_LAYER_ORDER) if (re.test(tag)) return order;
+            return 0;
+        }
+
+        function partName(node) {
+            for (let o = node; o; o = o.parent) {
+                if (/(Building|Floor|Unit)[_\s.-]*\d+/i.test(o.name || '')) return o.name;
+            }
+            return node.name || '';
+        }
+
+        function parseName(name) {
+            const building = (name.match(/Building[_\s.-]*(\d+)/i) || [])[1];
+            const floor = (name.match(/Floor[_\s.-]*(\d+)/i) || [])[1];
+            const unit = (name.match(/Unit[_\s.-]*(\d+)/i) || [])[1];
+            const pad = (v) => (v ? String(v).padStart(2, '0') : '');
+            return {
+                name,
+                building: pad(building),
+                floor: pad(floor),
+                unit: pad(unit),
+                isSite: /\bsite[_\s.-]/i.test(name) || /^3D View:/i.test(name)
+            };
+        }
+
+        const labelOf = (d) => d.unit ? `Unit ${d.unit}`
+            : d.floor ? `Building ${d.building} · Floor ${d.floor}`
+            : d.building ? `Building ${d.building}` : d.name;
+
+        const shortLabel = (d) =>
+            [d.unit ? `Unit ${d.unit}` : null, d.building ? `Building ${d.building}` : null, d.floor ? `Floor ${d.floor}` : null]
+                .filter(Boolean).join(' · ') || d.name;
+
+        /* ---------- Main ---------- */
+        function showError(err) {
+            console.error(err);
+            loadingEl.style.display = '';
+            loadingEl.classList.add('error');
+            loadingEl.textContent = `Could not load the model: ${err && err.message ? err.message : err}. ` +
+                `Serve this page over http(s) and check ./first glb.gltf.`;
+            statusEl.textContent = 'Load failed';
+        }
+
+        const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
+        const yieldToMain = () => new Promise((r) => setTimeout(r, 0));
+
+        function loadGLTFAsync(loader, url) {
+            return new Promise((resolve, reject) => {
+                loader.load(
+                    url,
+                    resolve,
+                    (xhr) => {
+                        if (xhr.lengthComputable) {
+                            const pct = Math.round((xhr.loaded / xhr.total) * 100);
+                            const mb = (xhr.loaded / 1048576).toFixed(1);
+                            loadingEl.textContent = `Loading model... ${pct}% (${mb} MB)`;
+                        } else if (xhr.loaded > 0) {
+                            const mb = (xhr.loaded / 1048576).toFixed(1);
+                            loadingEl.textContent = `Loading model... ${mb} MB`;
+                        }
+                    },
+                    reject
+                );
+            });
+        }
+
+        (async () => {
+            const draco = new DRACOLoader();
+            draco.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/');
+            const loader = new GLTFLoader();
+            loader.setDRACOLoader(draco);
+            loader.setMeshoptDecoder(MeshoptDecoder);
+
+            let gltf;
+            let loadedName = 'first glb.gltf';
+            try {
+                try {
+                    gltf = await loadGLTFAsync(loader, PRIMARY_MODEL_URL);
+                } catch (primaryErr) {
+                    loadedName = 'first glb.glb';
+                    $('modelTitle').textContent = loadedName;
+                    gltf = await loadGLTFAsync(loader, FALLBACK_MODEL_URL);
+                }
+                draco.dispose();
+                marks.load = secs();
+            } catch (err) {
+                draco.dispose();
+                showError(err);
+                return;
+            }
+
+            const model = gltf.scene;
+            const maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
+            model.updateMatrixWorld(true);
+
+            const initialSphere = new THREE.Box3().setFromObject(model).getBoundingSphere(new THREE.Sphere());
+            const layerStep = Math.max(0.003, initialSphere.radius * 2e-5);
+
+            const buildingMeshes = [];
+            const meshes = [];
+            const selectable = [];
+            const meta = new Map();
+
+            const glowCloneCache = new Map();
+            function getSharedHighlightMaterial(origMat) {
+                if (glowCloneCache.has(origMat.uuid)) return glowCloneCache.get(origMat.uuid);
+                const cloned = origMat.clone();
+                glowCloneCache.set(origMat.uuid, cloned);
+                return cloned;
+            }
+
+            model.traverse((node) => {
+                if (!node.isMesh) return;
+                const tag = tagsOf(node);
+                const isSite = /Site_/i.test(tag);
+                const isBuilding = !isSite && /Building_/i.test(tag);
+
+                node.castShadow = !isSite;
+                node.receiveShadow = true;
+
+                const mats = Array.isArray(node.material) ? node.material : [node.material];
+                for (const m of mats) {
+                    if (!m) continue;
+                    for (const key of Object.keys(m)) {
+                        const t = m[key];
+                        if (t && t.isTexture) {
+                            t.anisotropy = maxAnisotropy;
+                            t.minFilter = THREE.LinearMipmapLinearFilter;
+                            t.needsUpdate = true;
+                        }
+                    }
+                }
+
+                if (isSite) {
+                    const order = siteLayer(tag);
+                    if (order > 0 && node.parent) {
+                        const inv = new THREE.Matrix4().copy(node.parent.matrixWorld).invert();
+                        const p0 = new THREE.Vector3(0, 0, 0).applyMatrix4(inv);
+                        const p1 = new THREE.Vector3(0, order * layerStep, 0).applyMatrix4(inv);
+                        node.position.add(p1.sub(p0));
+                        node.updateMatrix();
+                    }
+                }
+
+                const d = parseName(partName(node));
+                if (isSite) d.isSite = true;
+                if (!d.building && isBuilding) d.building = parseName(tag).building;
+                meta.set(node, d);
+                meshes.push(node);
+
+                if (isBuilding) buildingMeshes.push(node);
+
+                if (d.building && !d.isSite) {
+                    node.userData.baseMats = Array.isArray(node.material) ? [...node.material] : [node.material];
+                    selectable.push(node);
+                }
+            });
+
+            scene.add(model);
+            scene.updateMatrixWorld(true);
+            model.traverse((o) => { o.matrixAutoUpdate = false; });
+
+            const buildingBox = new THREE.Box3();
+            buildingMeshes.forEach((n) => buildingBox.expandByObject(n));
+
+            /* Framing */
+            const box = new THREE.Box3().setFromObject(model);
+            const size = box.getSize(new THREE.Vector3());
+            const center = box.getCenter(new THREE.Vector3());
+            const sphere = box.getBoundingSphere(new THREE.Sphere());
+            sceneCenter.copy(center);
+            sceneRadius = sphere.radius;
+
+            const maxDim = Math.max(size.x, size.y, size.z);
+            const fov = camera.fov * (Math.PI / 180);
+            const dist = Math.abs(maxDim / 2 / Math.tan(fov / 2)) * 1.15;
+            const defaultPos = new THREE.Vector3(center.x - dist * 0.7, center.y + dist * 0.45, center.z + dist * 0.7);
+            const defaultTarget = center.clone();
+
+            camera.position.copy(defaultPos);
+            controls.target.copy(defaultTarget);
+            controls.maxDistance = sceneRadius * 10;
+            controls.update();
+
+            /* Sun & Shadows (Clean bias eliminates curved shadow banding on flat walls) */
+            const shadowBox = buildingBox.isEmpty() ? box : buildingBox;
+            const shadowSphere = shadowBox.getBoundingSphere(new THREE.Sphere());
+            const sr = shadowSphere.radius * 1.15;
+            const sunDir = new THREE.Vector3(0.45, 0.75, 0.5).normalize();
+            dirLight.target.position.copy(shadowSphere.center);
+            dirLight.position.copy(shadowSphere.center).addScaledVector(sunDir, sr * 2);
+            const sc = dirLight.shadow.camera;
+            sc.left = -sr; sc.right = sr; sc.top = sr; sc.bottom = -sr;
+            sc.near = 0.1; sc.far = sr * 4;
+            sc.updateProjectionMatrix();
+            const texel = (2 * sr) / SHADOW_MAP_SIZE;
+            dirLight.shadow.normalBias = texel * 2.2;
+            dirLight.shadow.bias = -0.0005;
+            dirLight.shadow.radius = 2;
+            fillLight.position.copy(center).addScaledVector(new THREE.Vector3(-0.6, 0.4, -0.5).normalize(), sceneRadius * 2);
+            renderer.shadowMap.needsUpdate = true;
+
+            /* ---------- Interactive Highlight / Selection ---------- */
+            let selected = null, hovered = null;
+
+            function setGlow(mesh, on) {
+                if (!mesh.userData.baseMats) return;
+                if (on) {
+                    const hiMats = mesh.userData.baseMats.map((m) => {
+                        const hm = getSharedHighlightMaterial(m);
+                        if (hm.emissive) {
+                            hm.emissive.copy(GLOW_COLOR);
+                            hm.emissiveIntensity = 1;
+                        }
+                        return hm;
+                    });
+                    mesh.material = Array.isArray(mesh.material) ? hiMats : hiMats[0];
+                } else {
+                    mesh.material = Array.isArray(mesh.material) ? [...mesh.userData.baseMats] : mesh.userData.baseMats[0];
+                }
+                requestRender();
+            }
+
+            const glowing = new Set();
+            function syncGlow() {
+                const want = new Set([selected, hovered].filter(Boolean));
+                for (const m of [...glowing]) if (!want.has(m)) { setGlow(m, false); glowing.delete(m); }
+                for (const m of want) { setGlow(m, true); glowing.add(m); }
+            }
+
+            function focusOn(list) {
+                const b = new THREE.Box3();
+                list.forEach((m) => b.expandByObject(m));
+                if (b.isEmpty()) return;
+                const c = b.getCenter(new THREE.Vector3());
+                const r = b.getBoundingSphere(new THREE.Sphere()).radius;
+                const dir = camera.position.clone().sub(controls.target).normalize();
+                const fit = r / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2));
+                const d = Math.max(fit * 0.9, r * 1.6, 1);
+                flyTo(c.clone().addScaledVector(dir, d), c);
+            }
+
+            function setSelected(mesh, { focus = true } = {}) {
+                selected = mesh;
+                syncGlow();
+                if (!mesh) { popupEl.style.display = 'none'; return; }
+                const d = meta.get(mesh);
+                $('title').textContent = labelOf(d);
+                $('buildingDetail').textContent = d.building ? `Building ${d.building}` : 'Not identified';
+                $('floorDetail').textContent = d.floor ? `Floor ${d.floor}` : 'Not identified';
+                $('unitDetail').textContent = d.unit ? `Unit ${d.unit}` : 'Not identified';
+                $('objectName').textContent = d.name;
+                popupEl.style.display = 'block';
+                if (focus) focusOn([mesh]);
+            }
+            $('close').addEventListener('click', () => setSelected(null));
+
+            /* ---------- Cascading Building & Floor Filters ---------- */
+            const nums = (a, b) => Number(a) - Number(b);
+            const allBuildings = [...new Set(selectable.map((m) => meta.get(m).building).filter(Boolean))].sort(nums);
+            const allFloors = [...new Set(selectable.map((m) => meta.get(m).floor).filter(Boolean))].sort(nums);
+
+            const fillSelect = (sel, values, first, word) => {
+                const prev = sel.value;
+                sel.innerHTML = '';
+                const o = document.createElement('option');
+                o.value = ''; o.textContent = first; sel.appendChild(o);
+                for (const v of values) {
+                    const op = document.createElement('option');
+                    op.value = v; op.textContent = `${word} ${v}`; sel.appendChild(op);
+                }
+                sel.value = values.includes(prev) ? prev : '';
+            };
+
+            fillSelect(buildingSelect, allBuildings, 'All buildings', 'Building');
+            fillSelect(floorSelect, allFloors, 'All floors', 'Floor');
+            buildingSelect.disabled = floorSelect.disabled = false;
+
+            function syncFloorOptions() {
+                const b = buildingSelect.value;
+                const availableFloors = b
+                    ? [...new Set(selectable.filter((m) => meta.get(m).building === b).map((m) => meta.get(m).floor).filter(Boolean))].sort(nums)
+                    : allFloors;
+                fillSelect(floorSelect, availableFloors, 'All floors', 'Floor');
+            }
+
+            function applyFilters() {
+                const b = buildingSelect.value, f = floorSelect.value;
+                selected = null; hovered = null; syncGlow();
+                popupEl.style.display = 'none'; tooltipEl.style.display = 'none';
+                for (const mesh of meshes) {
+                    const d = meta.get(mesh);
+                    if (d.isSite || !d.building) { mesh.visible = true; continue; }
+                    mesh.visible = (!b || d.building === b) && (!f || d.floor === f);
+                }
+                renderer.shadowMap.needsUpdate = true;
+                requestRender();
+            }
+
+            buildingSelect.addEventListener('change', () => {
+                syncFloorOptions();
+                applyFilters();
+                const v = selectable.filter((m) => m.visible);
+                if (v.length) focusOn(v);
+            });
+
+            floorSelect.addEventListener('change', () => {
+                applyFilters();
+                const v = selectable.filter((m) => m.visible);
+                if (v.length) focusOn(v);
+            });
+
+            /* ---------- Search ---------- */
+            let activeResultIdx = -1;
+
+            function highlightResult(idx) {
+                const items = resultsEl.querySelectorAll('button.result');
+                items.forEach((el, i) => el.classList.toggle('active', i === idx));
+                activeResultIdx = idx;
+            }
+
+            searchInput.addEventListener('input', () => {
+                const q = searchInput.value.trim().toLowerCase();
+                resultsEl.innerHTML = '';
+                activeResultIdx = -1;
+                if (!q) { resultsEl.style.display = 'none'; return; }
+
+                const found = selectable.filter((m) => {
+                    const d = meta.get(m);
+                    return [d.name, d.building && `building ${d.building}`, d.floor && `floor ${d.floor}`, d.unit && `unit ${d.unit}`]
+                        .join(' ').toLowerCase().includes(q);
+                }).slice(0, 15);
+
+                if (!found.length) {
+                    const e = document.createElement('div');
+                    e.className = 'result'; e.textContent = 'No matching model part';
+                    resultsEl.appendChild(e);
+                }
+
+                for (const mesh of found) {
+                    const d = meta.get(mesh);
+                    const btn = document.createElement('button');
+                    btn.className = 'result';
+                    btn.textContent = shortLabel(d);
+                    btn.addEventListener('click', () => {
+                        buildingSelect.value = d.building;
+                        syncFloorOptions();
+                        floorSelect.value = d.floor;
+                        applyFilters();
+                        mesh.visible = true;
+                        setSelected(mesh, { focus: true });
+                        searchInput.value = btn.textContent;
+                        resultsEl.style.display = 'none';
+                        if (IS_MOBILE) {
+                            uiOverlay.classList.add('collapsed');
+                            mobileToggleBtn.setAttribute('aria-expanded', 'false');
+                            mobileToggleBtn.innerHTML = '&#9776; Filters';
+                        }
+                    });
+                    resultsEl.appendChild(btn);
+                }
+                resultsEl.style.display = 'block';
+            });
+
+            searchInput.addEventListener('keydown', (e) => {
+                const items = resultsEl.querySelectorAll('button.result');
+                if (!items.length || resultsEl.style.display === 'none') return;
+                if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    highlightResult((activeResultIdx + 1) % items.length);
+                } else if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    highlightResult((activeResultIdx - 1 + items.length) % items.length);
+                } else if (e.key === 'Enter' && activeResultIdx >= 0) {
+                    e.preventDefault();
+                    items[activeResultIdx].click();
+                }
+            });
+
+            document.addEventListener('pointerdown', (e) => {
+                if (!e.target.closest('.search')) resultsEl.style.display = 'none';
+            });
+
+            /* ---------- Toolbar & Keyboard Shortcuts ---------- */
+            const zoomBy = (factor) => {
+                const off = camera.position.clone().sub(controls.target);
+                const len = THREE.MathUtils.clamp(off.length() * factor, controls.minDistance || 0.5, controls.maxDistance);
+                camera.position.copy(controls.target).addScaledVector(off.normalize(), len);
+                controls.update();
+                requestRender();
+            };
+
+            function resetAll() {
+                buildingSelect.value = '';
+                syncFloorOptions();
+                floorSelect.value = '';
+                searchInput.value = '';
+                resultsEl.style.display = 'none';
+                applyFilters();
+                cameraSelect.value = 'default';
+                flyTo(defaultPos, defaultTarget, DEFAULT_FOV);
+            }
+
+            $('zoomIn').addEventListener('click', () => zoomBy(0.85));
+            $('zoomOut').addEventListener('click', () => zoomBy(1 / 0.85));
+            $('reset').addEventListener('click', resetAll);
+
+            window.addEventListener('keydown', (e) => {
+                if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+                if (e.key === 'Escape') {
+                    if (resultsEl.style.display === 'block') resultsEl.style.display = 'none';
+                    else if (selected) setSelected(null);
+                } else if (e.key === 'r' || e.key === 'R') {
+                    resetAll();
+                } else if (e.key === '+' || e.key === '=') {
+                    zoomBy(0.85);
+                } else if (e.key === '-' || e.key === '_') {
+                    zoomBy(1 / 0.85);
+                }
+            });
+
+            /* ---------- Hover / Click / Double-Click Picking ---------- */
+            const raycaster = new THREE.Raycaster();
+            const ndc = new THREE.Vector2();
+            const dom = renderer.domElement;
+
+            function pick(clientX, clientY) {
+                const r = dom.getBoundingClientRect();
+                ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+                raycaster.setFromCamera(ndc, camera);
+                raycaster.far = camera.far;
+                const hits = raycaster.intersectObjects(selectable.filter((m) => m.visible), false);
+                return hits.length ? hits[0].object : null;
+            }
+
+            let downPos = null, lastHover = 0;
+            dom.addEventListener('pointerdown', (e) => { downPos = { x: e.clientX, y: e.clientY }; });
+            dom.addEventListener('pointerup', (e) => {
+                if (!downPos) return;
+                const dragged = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 5;
+                downPos = null;
+                if (dragged) return;
+                const m = pick(e.clientX, e.clientY);
+                if (m) setSelected(m, { focus: false });
+                else setSelected(null);
+            });
+            dom.addEventListener('dblclick', (e) => {
+                const m = pick(e.clientX, e.clientY);
+                if (m) setSelected(m, { focus: true });
+            });
+            dom.addEventListener('pointerleave', () => {
+                tooltipEl.style.display = 'none';
+                if (hovered) { hovered = null; syncGlow(); }
+            });
+            dom.addEventListener('pointermove', (e) => {
+                if (IS_MOBILE || e.buttons) {
+                    if (hovered) { hovered = null; syncGlow(); }
+                    tooltipEl.style.display = 'none';
+                    return;
+                }
+                const now = performance.now();
+                if (now - lastHover < 60) return;
+                lastHover = now;
+                const m = pick(e.clientX, e.clientY);
+                if (m !== hovered) { hovered = m; syncGlow(); }
+                if (!m) { tooltipEl.style.display = 'none'; dom.style.cursor = 'grab'; return; }
+                tooltipEl.textContent = shortLabel(meta.get(m));
+                tooltipEl.style.display = 'block';
+                tooltipEl.style.left = Math.max(4, Math.min(e.clientX + 14, innerWidth - 245)) + 'px';
+                tooltipEl.style.top = Math.max(4, Math.min(e.clientY + 14, innerHeight - 45)) + 'px';
+                dom.style.cursor = 'pointer';
+            });
+
+            /* ---------- Saved Cameras ---------- */
+            const glbCameras = [];
+            model.traverse((n) => { if (n.isCamera) glbCameras.push(n); });
+            const savedCameras = glbCameras.length ? glbCameras : (gltf.cameras || []);
+            savedCameras.forEach((cam, idx) => {
+                const opt = document.createElement('option');
+                opt.value = idx;
+                opt.textContent = cam.name || `Camera ${idx + 1}`;
+                cameraSelect.appendChild(opt);
+            });
+            cameraSelect.disabled = false;
+
+            cameraSelect.addEventListener('change', (e) => {
+                tween = null;
+                if (e.target.value === 'default') {
+                    flyTo(defaultPos, defaultTarget, DEFAULT_FOV);
+                    return;
+                }
+                const cam = savedCameras[Number(e.target.value)];
+                if (!cam) return;
+
+                cam.updateWorldMatrix(true, false);
+                const worldPos = new THREE.Vector3();
+                const worldDir = new THREE.Vector3();
+                cam.getWorldPosition(worldPos);
+                cam.getWorldDirection(worldDir);
+
+                let t = center.clone().sub(worldPos).dot(worldDir);
+                if (t < 5) t = 20;
+
+                const targetFov = cam.isPerspectiveCamera ? cam.fov : DEFAULT_FOV;
+                flyTo(worldPos, worldPos.clone().addScaledVector(worldDir, t), targetFov);
+            });
+
+            /* ---------- First Paint & Progressive Siding Cleanup ---------- */
+            loadingEl.textContent = 'Uploading textures to GPU...';
+            await nextFrame();
+
+            const records = [];
+            let cleanMode = true;
+
+            onFirstRender = async () => {
+                marks.visible = secs();
+                loadingEl.style.display = 'none';
+                statusEl.textContent = `Visible after ${marks.visible}. Cleaning siding...`;
+
+                const sidingMat = createCleanDarkSidingMaterial(maxAnisotropy);
+                const sidingBySide = new Map();
+                const pixelCache = new Map();
+                let total = 0;
+                let sliceStart = performance.now();
+
+                for (let i = 0; i < buildingMeshes.length; i++) {
+                    const node = buildingMeshes[i];
+                    const origMat = node.material;
+                    if (Array.isArray(origMat) || !origMat || !origMat.map) continue;
+
+                    if (!pixelCache.has(origMat.map.uuid)) {
+                        pixelCache.set(origMat.map.uuid, extractTexturePixels(origMat.map));
+                    }
+                    const texData = pixelCache.get(origMat.map.uuid);
+                    if (!texData) continue;
+
+                    const built = buildCleanGeometry(node, texData);
+                    if (built) {
+                        let sMat = sidingBySide.get(origMat.side);
+                        if (!sMat) {
+                            sMat = sidingMat.clone();
+                            sMat.side = origMat.side;
+                            sidingBySide.set(origMat.side, sMat);
+                        }
+                        const cleanMats = built.hasOriginal ? [origMat, sMat] : [sMat];
+                        records.push({ mesh: node, origGeom: node.geometry, origMat, cleanGeom: built.geom, cleanMats });
+                        node.geometry = built.geom;
+                        node.material = cleanMats;
+                        if (node.userData.baseMats) {
+                            node.userData.baseMats = [...cleanMats];
+                            if (glowing.has(node)) setGlow(node, true);
+                        }
+                        total += built.darkCount;
+                        requestRender();
+                    }
+
+                    if (performance.now() - sliceStart > 24) {
+                        statusEl.textContent = `Visible after ${marks.visible}. Cleaning siding ${i + 1}/${buildingMeshes.length}...`;
+                        await yieldToMain();
+                        sliceStart = performance.now();
+                    }
+                }
+
+                marks.cleaned = secs();
+                pixelCache.clear();
+                toggleBtn.disabled = false;
+                renderer.shadowMap.needsUpdate = true;
+                requestRender();
+                statusEl.textContent =
+                    `Visible in ${marks.visible}, cleaned at ${marks.cleaned} ` +
+                    `(${total.toLocaleString()} tris) - ${selectable.length} parts, ${savedCameras.length} cameras`;
+            };
+            requestRender();
+
+            toggleBtn.addEventListener('click', () => {
+                cleanMode = !cleanMode;
+                for (const { mesh, origGeom, origMat, cleanGeom, cleanMats } of records) {
+                    const activeMats = cleanMode ? cleanMats : origMat;
+                    mesh.geometry = cleanMode ? cleanGeom : origGeom;
+                    mesh.material = activeMats;
+                    if (mesh.userData.baseMats) {
+                        mesh.userData.baseMats = Array.isArray(activeMats) ? [...activeMats] : [activeMats];
+                        if (glowing.has(mesh)) setGlow(mesh, true);
+                    }
+                }
+                toggleBtn.textContent = `Clean Siding Material: ${cleanMode ? 'ON' : 'OFF'}`;
+                renderer.shadowMap.needsUpdate = true;
+                requestRender();
+            });
+        })().catch(showError);
+    </script>
+</body>
+</html>
