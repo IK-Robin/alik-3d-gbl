@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D GLB Viewer - Building Rebuild</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #1a1a1a;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        }
+        #canvas-container {
+            width: 100vw;
+            height: 100vh;
+            display: block;
+        }
+        #ui-overlay {
+            position: absolute;
+            top: 16px;
+            left: 16px;
+            background: rgba(18, 20, 24, 0.88);
+            color: #f3f4f6;
+            padding: 14px 16px;
+            border-radius: 8px;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            backdrop-filter: blur(6px);
+            font-size: 13px;
+            width: 270px;
+        }
+        #ui-overlay h1 {
+            margin: 0 0 4px 0;
+            font-size: 15px;
+            font-weight: 600;
+        }
+        #ui-overlay p {
+            margin: 0 0 10px 0;
+            font-size: 12px;
+            color: #9ca3af;
+        }
+        label {
+            display: block;
+            font-size: 11px;
+            color: #d1d5db;
+            margin-bottom: 4px;
+        }
+        select, button {
+            width: 100%;
+            background: #272a30;
+            color: #fff;
+            border: 1px solid #3f444e;
+            border-radius: 5px;
+            padding: 6px 8px;
+            font-size: 12px;
+            cursor: pointer;
+            margin-bottom: 8px;
+        }
+        button {
+            background: #2563eb;
+            border-color: #3b82f6;
+            font-weight: 500;
+            margin-bottom: 4px;
+        }
+        button:hover {
+            background: #1d4ed8;
+        }
+        #status-text {
+            font-size: 11px;
+            color: #93c5fd;
+        }
+        #loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #fff;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 16px 24px;
+            border-radius: 8px;
+            font-size: 14px;
+        }
+    </style>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.169.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.169.0/examples/jsm/"
+            }
+        }
+    </script>
+</head>
+<body>
+
+    <div id="ui-overlay">
+        <h1>Building_Rebuild.glb</h1>
+        <p>Left-click: Rotate &bull; Right-click: Pan &bull; Scroll: Zoom</p>
+        
+        <label for="camera-select">Saved GLB Camera Views:</label>
+        <select id="camera-select">
+            <option value="default">Default Overview</option>
+        </select>
+
+        <button id="toggle-fix-btn">Clean Siding Material: ON</button>
+        <div id="status-text">Loading textures...</div>
+    </div>
+
+    <div id="loading">Loading 3D Model...</div>
+    <div id="canvas-container"></div>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+        import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+        const MODEL_PATH = './assets/models/Building_Rebuild.glb';
+
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x22252a);
+
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 2000);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.05;
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        container.appendChild(renderer.domElement);
+
+        const pmremGenerator = new THREE.PMREMGenerator(renderer);
+        scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+
+        const dirLight = new THREE.DirectionalLight(0xffffff, 1.65);
+        dirLight.position.set(40, 65, 45);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.width = 2048;
+        dirLight.shadow.mapSize.height = 2048;
+        scene.add(dirLight);
+
+        const fillLight = new THREE.DirectionalLight(0xdbeafe, 0.45);
+        fillLight.position.set(-40, 30, -35);
+        scene.add(fillLight);
+
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+
+        // Crisp dark charcoal vertical batten siding with clear groove contrast so corners & angled walls stay distinct
+        function createCleanDarkSidingMaterial(maxAnisotropy) {
+            const size = 512;
+            const colorCanvas = document.createElement('canvas');
+            colorCanvas.width = size;
+            colorCanvas.height = size;
+            const ctx = colorCanvas.getContext('2d');
+
+            const bumpCanvas = document.createElement('canvas');
+            bumpCanvas.width = size;
+            bumpCanvas.height = size;
+            const bCtx = bumpCanvas.getContext('2d');
+
+            ctx.fillStyle = '#303236';
+            ctx.fillRect(0, 0, size, size);
+
+            bCtx.fillStyle = '#d8d8d8';
+            bCtx.fillRect(0, 0, size, size);
+
+            const slats = 16;
+            const step = size / slats;
+            for (let i = 0; i < slats; i++) {
+                const x = i * step;
+                // Board face
+                ctx.fillStyle = i % 2 === 0 ? '#323438' : '#2e3034';
+                ctx.fillRect(x + 3, 0, step - 5, size);
+
+                // Deep vertical shadow gap
+                ctx.fillStyle = '#16171a';
+                ctx.fillRect(x, 0, 3.5, size);
+
+                // Crisp bevel highlight
+                ctx.fillStyle = '#41444a';
+                ctx.fillRect(x + 3.5, 0, 2, size);
+
+                // Bump depth
+                bCtx.fillStyle = '#181818';
+                bCtx.fillRect(x, 0, 3.5, size);
+                bCtx.fillStyle = '#ffffff';
+                bCtx.fillRect(x + 3.5, 0, 2, size);
+            }
+
+            const map = new THREE.CanvasTexture(colorCanvas);
+            map.colorSpace = THREE.SRGBColorSpace;
+            map.wrapS = THREE.RepeatWrapping;
+            map.wrapT = THREE.RepeatWrapping;
+            map.anisotropy = maxAnisotropy;
+
+            const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+            bumpMap.wrapS = THREE.RepeatWrapping;
+            bumpMap.wrapT = THREE.RepeatWrapping;
+            bumpMap.anisotropy = maxAnisotropy;
+
+            return new THREE.MeshStandardMaterial({
+                map,
+                bumpMap,
+                bumpScale: 0.025,
+                roughness: 0.72,
+                metalness: 0.06
+            });
+        }
+
+        function extractTexturePixels(texture) {
+            if (!texture || !texture.image) return null;
+            const img = texture.image;
+            const w = img.width || img.videoWidth;
+            const h = img.height || img.videoHeight;
+            if (!w || !h) return null;
+
+            const c = document.createElement('canvas');
+            c.width = w;
+            c.height = h;
+            const ctx = c.getContext('2d', { willReadFrequently: true });
+            ctx.drawImage(img, 0, 0, w, h);
+            return { data: ctx.getImageData(0, 0, w, h).data, width: w, height: h };
+        }
+
+        function sampleAverageBrightness(texData, u0, v0, u1, v1, u2, v2) {
+            const { data, width, height } = texData;
+            const pts = [
+                [(u0 + u1 + u2) / 3, (v0 + v1 + v2) / 3],
+                [(u0 + u1) * 0.5, (v0 + v1) * 0.5],
+                [(u1 + u2) * 0.5, (v1 + v2) * 0.5],
+                [(u2 + u0) * 0.5, (v2 + v0) * 0.5]
+            ];
+
+            let totalLuma = 0;
+            let maxSat = 0;
+
+            for (let i = 0; i < pts.length; i++) {
+                const u = ((pts[i][0] % 1) + 1) % 1;
+                const v = ((pts[i][1] % 1) + 1) % 1;
+                const px = Math.min(width - 1, Math.floor(u * width));
+                const py = Math.min(height - 1, Math.floor(v * height));
+                const idx = (py * width + px) * 4;
+
+                const r = data[idx] / 255;
+                const g = data[idx + 1] / 255;
+                const b = data[idx + 2] / 255;
+
+                const luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+                const sat = Math.max(r, g, b) - Math.min(r, g, b);
+                totalLuma += luma;
+                if (sat > maxSat) maxSat = sat;
+            }
+
+            return { luma: totalLuma / pts.length, sat: maxSat };
+        }
+
+        const loader = new GLTFLoader();
+        const loadingEl = document.getElementById('loading');
+        const statusEl = document.getElementById('status-text');
+        const cameraSelect = document.getElementById('camera-select');
+        const toggleBtn = document.getElementById('toggle-fix-btn');
+
+        const savedCameras = [];
+        const meshRecords = [];
+        let cleanMode = true;
+
+        loader.load(MODEL_PATH, (gltf) => {
+            const model = gltf.scene;
+            const maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
+            const cleanSidingMat = createCleanDarkSidingMaterial(maxAnisotropy);
+            const pixelCache = new Map();
+            let replacedTriangles = 0;
+
+            const upVec = new THREE.Vector3(0, 1, 0);
+            const vA = new THREE.Vector3(), vB = new THREE.Vector3(), vC = new THREE.Vector3();
+            const e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), faceNorm = new THREE.Vector3();
+            const tangentU = new THREE.Vector3(), worldPt = new THREE.Vector3();
+
+            model.traverse((node) => {
+                if (!node.isMesh) return;
+
+                node.castShadow = true;
+                node.receiveShadow = true;
+
+                const origMat = node.material;
+                if (origMat && origMat.map) {
+                    origMat.map.anisotropy = maxAnisotropy;
+                    origMat.map.needsUpdate = true;
+                }
+
+                if (!node.name.includes('Building_') && !(node.parent && node.parent.name.includes('Building_'))) {
+                    return;
+                }
+
+                const origGeom = node.geometry;
+                const nonIndexed = origGeom.index ? origGeom.toNonIndexed() : origGeom.clone();
+                nonIndexed.computeVertexNormals();
+
+                const pos = nonIndexed.attributes.position;
+                const norm = nonIndexed.attributes.normal;
+                const uv = nonIndexed.attributes.uv;
+                if (!pos || !uv || !origMat || !origMat.map) return;
+
+                if (!pixelCache.has(origMat.map.uuid)) {
+                    pixelCache.set(origMat.map.uuid, extractTexturePixels(origMat.map));
+                }
+                const texData = pixelCache.get(origMat.map.uuid);
+                if (!texData) return;
+
+                node.updateWorldMatrix(true, false);
+                const triCount = pos.count / 3;
+                const darkTriIndices = [];
+                const origTriIndices = [];
+                const newUVs = new Float32Array(pos.count * 2);
+
+                for (let t = 0; t < triCount; t++) {
+                    const i0 = t * 3, i1 = t * 3 + 1, i2 = t * 3 + 2;
+
+                    // Compute true world-space triangle area & normal so angled walls map cleanly
+                    vA.fromBufferAttribute(pos, i0).applyMatrix4(node.matrixWorld);
+                    vB.fromBufferAttribute(pos, i1).applyMatrix4(node.matrixWorld);
+                    vC.fromBufferAttribute(pos, i2).applyMatrix4(node.matrixWorld);
+
+                    e1.subVectors(vB, vA);
+                    e2.subVectors(vC, vA);
+                    faceNorm.crossVectors(e1, e2);
+                    const worldArea = faceNorm.length() * 0.5;
+                    faceNorm.normalize();
+
+                    const ny = Math.abs(faceNorm.y);
+                    const u0 = uv.getX(i0), v0 = uv.getY(i0);
+                    const u1 = uv.getX(i1), v1 = uv.getY(i1);
+                    const u2 = uv.getX(i2), v2 = uv.getY(i2);
+
+                    const { luma, sat } = sampleAverageBrightness(texData, u0, v0, u1, v1, u2, v2);
+
+                    // Exclude tiny trim/mullion/door-frame slivers (worldArea > 0.035) and keep only dark exterior wall panels
+                    const isDarkWallPanel = ny < 0.22 && worldArea > 0.035 && luma < 0.24 && sat < 0.07;
+
+                    if (isDarkWallPanel) {
+                        darkTriIndices.push(t);
+                        replacedTriangles++;
+
+                        // True wall-plane tangent: always perfectly horizontal along the wall regardless of building rotation!
+                        tangentU.crossVectors(upVec, faceNorm).normalize();
+
+                        [vA, vB, vC].forEach((wVert, k) => {
+                            const idx = i0 + k;
+                            const uCoord = wVert.dot(tangentU) * 0.48;
+                            const vCoord = wVert.y * 0.48;
+                            newUVs[idx * 2] = uCoord;
+                            newUVs[idx * 2 + 1] = vCoord;
+                        });
+                    } else {
+                        origTriIndices.push(t);
+                        newUVs[i0 * 2] = u0; newUVs[i0 * 2 + 1] = v0;
+                        newUVs[i1 * 2] = u1; newUVs[i1 * 2 + 1] = v1;
+                        newUVs[i2 * 2] = u2; newUVs[i2 * 2 + 1] = v2;
+                    }
+                }
+
+                if (darkTriIndices.length === 0) return;
+
+                const reorderedPos = new Float32Array(pos.count * 3);
+                const reorderedNorm = new Float32Array(pos.count * 3);
+                const reorderedUV = new Float32Array(pos.count * 2);
+
+                let writeTri = 0;
+                const copyTri = (srcTri) => {
+                    for (let k = 0; k < 3; k++) {
+                        const s = srcTri * 3 + k;
+                        const d = writeTri * 3 + k;
+                        reorderedPos[d * 3] = pos.getX(s);
+                        reorderedPos[d * 3 + 1] = pos.getY(s);
+                        reorderedPos[d * 3 + 2] = pos.getZ(s);
+
+                        reorderedNorm[d * 3] = norm.getX(s);
+                        reorderedNorm[d * 3 + 1] = norm.getY(s);
+                        reorderedNorm[d * 3 + 2] = norm.getZ(s);
+
+                        reorderedUV[d * 2] = newUVs[s * 2];
+                        reorderedUV[d * 2 + 1] = newUVs[s * 2 + 1];
+                    }
+                    writeTri++;
+                };
+
+                origTriIndices.forEach(copyTri);
+                const origVertCount = writeTri * 3;
+
+                darkTriIndices.forEach(copyTri);
+                const darkVertCount = writeTri * 3 - origVertCount;
+
+                const cleanGeom = new THREE.BufferGeometry();
+                cleanGeom.setAttribute('position', new THREE.BufferAttribute(reorderedPos, 3));
+                cleanGeom.setAttribute('normal', new THREE.BufferAttribute(reorderedNorm, 3));
+                cleanGeom.setAttribute('uv', new THREE.BufferAttribute(reorderedUV, 2));
+
+                cleanGeom.addGroup(0, origVertCount, 0);
+                cleanGeom.addGroup(origVertCount, darkVertCount, 1);
+
+                meshRecords.push({
+                    mesh: node,
+                    origGeom,
+                    origMat,
+                    cleanGeom,
+                    cleanMats: [origMat, cleanSidingMat]
+                });
+
+                node.geometry = cleanGeom;
+                node.material = [origMat, cleanSidingMat];
+            });
+
+            statusEl.textContent = `Cleaned ${replacedTriangles.toLocaleString()} wall siding triangles`;
+            scene.add(model);
+
+            const box = new THREE.Box3().setFromObject(model);
+            const size = box.getSize(new THREE.Vector3());
+            const center = box.getCenter(new THREE.Vector3());
+            const maxDim = Math.max(size.x, size.y, size.z);
+            const fov = camera.fov * (Math.PI / 180);
+            const cameraZ = Math.abs(maxDim / 2 / Math.tan(fov / 2)) * 1.15;
+
+            const defaultPos = new THREE.Vector3(center.x - cameraZ * 0.7, center.y + cameraZ * 0.45, center.z + cameraZ * 0.7);
+            const defaultTarget = center.clone();
+
+            camera.position.copy(defaultPos);
+            controls.target.copy(defaultTarget);
+            controls.update();
+
+            if (gltf.cameras && gltf.cameras.length > 0) {
+                gltf.cameras.forEach((cam, idx) => {
+                    savedCameras.push(cam);
+                    const opt = document.createElement('option');
+                    opt.value = idx;
+                    opt.textContent = cam.name || `Camera ${idx + 1}`;
+                    cameraSelect.appendChild(opt);
+                });
+            }
+
+            cameraSelect.addEventListener('change', (e) => {
+                if (e.target.value === 'default') {
+                    camera.position.copy(defaultPos);
+                    controls.target.copy(defaultTarget);
+                    controls.update();
+                    return;
+                }
+                const selectedCam = savedCameras[Number(e.target.value)];
+                if (selectedCam) {
+                    selectedCam.updateWorldMatrix(true, false);
+                    const worldPos = new THREE.Vector3();
+                    const worldDir = new THREE.Vector3();
+                    selectedCam.getWorldPosition(worldPos);
+                    selectedCam.getWorldDirection(worldDir);
+
+                    camera.position.copy(worldPos);
+                    controls.target.copy(worldPos).addScaledVector(worldDir, 20);
+                    controls.update();
+                }
+            });
+
+            toggleBtn.addEventListener('click', () => {
+                cleanMode = !cleanMode;
+                meshRecords.forEach(({ mesh, origGeom, origMat, cleanGeom, cleanMats }) => {
+                    mesh.geometry = cleanMode ? cleanGeom : origGeom;
+                    mesh.material = cleanMode ? cleanMats : origMat;
+                });
+                toggleBtn.textContent = cleanMode ? 'Clean Siding Material: ON' : 'Clean Siding Material: OFF';
+            });
+
+            loadingEl.style.display = 'none';
+        });
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+            renderer.render(scene, camera);
+        }
+        animate();
+    </script>
+</body>
+</html>
