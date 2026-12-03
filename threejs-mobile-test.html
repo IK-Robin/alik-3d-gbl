@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Three.js GLB Test</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { margin: 0; background: #22252a; color: #fff; font: 15px system-ui, sans-serif; }
+        #viewer { position: fixed; inset: 0; }
+        canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+        #reset, #status {
+            position: fixed;
+            background: #15171b;
+            color: #fff;
+            border: 1px solid #5c626b;
+            border-radius: 8px;
+            padding: 10px 14px;
+        }
+        #reset { top: 12px; right: 12px; min-height: 44px; font: inherit; cursor: pointer; }
+        #status { left: 12px; right: 12px; bottom: 12px; margin: 0; width: fit-content; max-width: calc(100% - 24px); }
+        #status:empty { display: none; }
+    </style>
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.169.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.169.0/examples/jsm/"
+            }
+        }
+    </script>
+</head>
+<body>
+    <div id="viewer" aria-label="Interactive 3D building"></div>
+    <button id="reset" type="button" disabled>Reset view</button>
+    <p id="status" role="status">Starting Three.js…</p>
+    <script type="module">
+        const MODEL_URL = './assets/models/Building_Rebuild.glb';
+        const status = document.getElementById('status');
+
+        try {
+            const [
+                THREE, { OrbitControls }, { GLTFLoader }, { DRACOLoader },
+                { MeshoptDecoder }, { KTX2Loader }, { RoomEnvironment }
+            ] = await Promise.all([
+                import('three'),
+                import('three/addons/controls/OrbitControls.js'),
+                import('three/addons/loaders/GLTFLoader.js'),
+                import('three/addons/loaders/DRACOLoader.js'),
+                import('three/addons/libs/meshopt_decoder.module.js'),
+                import('three/addons/loaders/KTX2Loader.js'),
+                import('three/addons/environments/RoomEnvironment.js')
+            ]);
+
+            const viewer = document.getElementById('viewer');
+            const reset = document.getElementById('reset');
+            const scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x22252a);
+            const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 2000);
+            const renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            viewer.appendChild(renderer.domElement);
+
+            const environment = new RoomEnvironment();
+            const pmrem = new THREE.PMREMGenerator(renderer);
+            scene.environment = pmrem.fromScene(environment, 0.04).texture;
+            pmrem.dispose();
+            environment.dispose();
+
+            const controls = new OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = false;
+            controls.maxPolarAngle = Math.PI / 2;
+            let framePending = false;
+
+            function draw() {
+                if (framePending) return;
+                framePending = true;
+                requestAnimationFrame(() => {
+                    framePending = false;
+                    renderer.render(scene, camera);
+                });
+            }
+
+            function resize() {
+                const width = Math.max(1, viewer.clientWidth);
+                const height = Math.max(1, viewer.clientHeight);
+                camera.aspect = width / height;
+                camera.updateProjectionMatrix();
+                renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
+                renderer.setSize(width, height, false);
+                draw();
+            }
+
+            controls.addEventListener('change', draw);
+            new ResizeObserver(resize).observe(viewer);
+            resize();
+
+            status.textContent = 'Loading building…';
+            const draco = new DRACOLoader().setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/');
+            const ktx2 = new KTX2Loader()
+                .setTranscoderPath('https://unpkg.com/three@0.169.0/examples/jsm/libs/basis/')
+                .detectSupport(renderer);
+            const loader = new GLTFLoader()
+                .setDRACOLoader(draco)
+                .setMeshoptDecoder(MeshoptDecoder)
+                .setKTX2Loader(ktx2);
+            const { scene: model } = await loader.loadAsync(MODEL_URL, ({ loaded, total }) => {
+                status.textContent = total ? 'Loading building… ' + Math.round(100 * loaded / total) + '%' : 'Loading building…';
+            }).finally(() => {
+                draco.dispose();
+                ktx2.dispose();
+            });
+
+            const bounds = new THREE.Box3().setFromObject(model);
+            if (bounds.isEmpty()) throw new Error('The GLB has no visible geometry.');
+            const { center, radius } = bounds.getBoundingSphere(new THREE.Sphere());
+            const size = Math.max(radius, 0.01);
+            const direction = new THREE.Vector3(-0.7, 0.45, 0.7).normalize();
+
+            function resetView() {
+                const vertical = THREE.MathUtils.degToRad(camera.fov / 2);
+                const horizontal = Math.atan(Math.tan(vertical) * camera.aspect);
+                const distance = 1.08 * size / Math.sin(Math.min(vertical, horizontal));
+                controls.minDistance = size * 0.05;
+                controls.maxDistance = Math.max(distance * 2, size * 10);
+                camera.near = size / 1000;
+                camera.far = controls.maxDistance + size * 4;
+                camera.updateProjectionMatrix();
+                controls.target.copy(center);
+                camera.position.copy(center).addScaledVector(direction, distance);
+                controls.update();
+                draw();
+            }
+
+            scene.add(model);
+            resetView();
+            reset.addEventListener('click', resetView);
+            reset.disabled = false;
+            status.textContent = '';
+        } catch (error) {
+            console.error(error);
+            status.textContent = 'Viewer error: ' + error.message;
+        }
+    </script>
+</body>
+</html>
