@@ -1,0 +1,1583 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>3D GLB Viewer - Building Rebuild</title>
+    <style>
+        html, body { margin: 0; height: 100%; overflow: hidden; background: #1a1a1a;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+        #canvas-container { width: 100vw; height: 100vh; height: 100dvh; display: block; }
+        #ui-overlay {
+            position: absolute; top: 16px; left: 16px; width: 270px; box-sizing: border-box;
+            background: rgba(18, 20, 24, 0.88); color: #f3f4f6; padding: 14px 16px;
+            border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.12);
+            backdrop-filter: blur(6px); font-size: 13px; z-index: 10;
+        }
+        #ui-overlay h1 { margin: 0 0 4px; font-size: 15px; font-weight: 600; }
+        #ui-overlay p { margin: 0 0 10px; font-size: 12px; color: #9ca3af; }
+        label { display: block; font-size: 11px; color: #d1d5db; margin-bottom: 4px; }
+        select, button {
+            width: 100%; background: #272a30; color: #fff; border: 1px solid #3f444e;
+            border-radius: 5px; padding: 6px 8px; font-size: 12px; cursor: pointer; margin-bottom: 8px;
+        }
+        button { background: #2563eb; border-color: #3b82f6; font-weight: 500; margin-bottom: 4px; }
+        button:hover:not(:disabled) { background: #1d4ed8; }
+        button:disabled, select:disabled { opacity: 0.5; cursor: default; }
+        #status-text { font-size: 11px; color: #93c5fd; line-height: 1.4; }
+        #loading {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            color: #fff; background: rgba(0, 0, 0, 0.8); padding: 16px 24px;
+            border-radius: 8px; font-size: 14px; text-align: center; max-width: 340px; z-index: 20;
+        }
+        #loading.error { background: rgba(127, 29, 29, 0.92); }
+
+        .field-label { text-transform: uppercase; letter-spacing: .08em; font-size: 10px; font-weight: 700; color: #9ca3af; }
+        .search { position: relative; margin-bottom: 8px; }
+        .search input {
+            width: 100%; box-sizing: border-box; background: #272a30; color: #fff; border: 1px solid #3f444e;
+            border-radius: 5px; padding: 7px 8px; font-size: 12px; outline: none;
+        }
+        .search input:focus, select:focus { border-color: #3b82f6; }
+        .results {
+            display: none; position: absolute; top: 34px; left: 0; right: 0; max-height: 180px; overflow: auto;
+            background: #1f2228; border: 1px solid #3f444e; border-radius: 6px; z-index: 15;
+        }
+        .result {
+            display: block; width: 100%; margin: 0; padding: 8px 10px; text-align: left; background: transparent;
+            border: 0; border-bottom: 1px solid #2d3139; border-radius: 0; font-size: 11px; color: #e5e7eb; font-weight: 400;
+        }
+        .result:hover { background: #2b3a55 !important; }
+        .result:last-child { border-bottom: 0; }
+        .toolbar {
+            position: absolute; top: 16px; right: 16px; display: flex; align-items: center; gap: 4px; padding: 6px;
+            background: rgba(18, 20, 24, 0.88); border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 8px;
+            backdrop-filter: blur(6px); z-index: 10;
+        }
+        .toolbar button { width: auto; min-width: 36px; margin: 0; padding: 7px 10px; background: transparent; border-color: transparent; font-size: 14px; }
+        .toolbar button:hover:not(:disabled) { background: #272a30; }
+        .toolbar .sep { width: 1px; height: 20px; background: rgba(255, 255, 255, .15); }
+        #tooltip {
+            display: none; position: fixed; z-index: 12; pointer-events: none; background: #0b0d10; color: #fff;
+            padding: 7px 10px; border-radius: 6px; font-size: 11px; font-weight: 600; max-width: 250px;
+            border: 1px solid rgba(255, 255, 255, .15);
+        }
+        #popup {
+            display: none; position: absolute; top: 78px; right: 16px; width: 270px; box-sizing: border-box; padding: 14px;
+            background: rgba(18, 20, 24, 0.92); color: #f3f4f6; border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 8px; backdrop-filter: blur(6px); z-index: 10;
+        }
+        .popup-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+        .popup-kicker { font-size: 9px; text-transform: uppercase; letter-spacing: .12em; font-weight: 700; color: #9ca3af; }
+        .popup-title { font-size: 16px; margin: 4px 0 10px; overflow-wrap: anywhere; }
+        #close { width: 26px; height: 26px; padding: 0; margin: 0; flex: none; background: #272a30; border-color: #3f444e; }
+        .details { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+        .detail { padding: 7px 8px; border-radius: 6px; background: #23262c; }
+        .detail span { display: block; font-size: 9px; color: #9ca3af; margin-bottom: 3px; }
+        .detail strong { font-size: 11px; }
+        .mesh-name { margin-top: 9px; font: 10px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: #9ca3af; overflow-wrap: anywhere; }
+        .instruction {
+            position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); padding: 7px 13px; border-radius: 999px;
+            background: rgba(18, 20, 24, 0.8); color: #9ca3af; font-size: 10px; white-space: nowrap; pointer-events: none; z-index: 10;
+        }
+
+        /* Sales layer */
+        #ui-overlay { max-height: calc(100vh - 32px); overflow-y: auto; }
+        details.sec { margin: 0 0 8px; border-top: 1px solid rgba(255,255,255,.1); padding-top: 8px; }
+        details.sec summary { cursor: pointer; font-size: 11px; font-weight: 700; color: #d1d5db; list-style: none; display: flex; justify-content: space-between; gap: 8px; }
+        details.sec summary::-webkit-details-marker { display: none; }
+        details.sec summary span { font-weight: 500; color: #93c5fd; }
+        details.sec[open] summary { margin-bottom: 8px; }
+        input[type=range] { width: 100%; margin: 0 0 8px; accent-color: #3b82f6; }
+        .field-label b { float: right; color: #e5e7eb; font-weight: 600; letter-spacing: 0; text-transform: none; }
+        .ghostbtn { background: transparent !important; border-color: #3f444e !important; color: #d1d5db; }
+        #legend {
+            position: absolute; right: 16px; bottom: 14px; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center;
+            padding: 8px 12px; border-radius: 8px; background: rgba(18,20,24,.88); color: #e5e7eb; font-size: 11px;
+            border: 1px solid rgba(255,255,255,.12); backdrop-filter: blur(6px); max-width: 420px; z-index: 10;
+        }
+        #legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+        #legend b { color: #9ca3af; font-weight: 600; margin-left: 3px; }
+        #legend label { display: flex; align-items: center; gap: 5px; margin: 0; color: #9ca3af; cursor: pointer; }
+        .badge { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #0b0d10; }
+        .sample-tag { display: none; margin-left: 6px; padding: 3px 7px; border-radius: 999px; font-size: 9px; font-weight: 700; background: #3f444e; color: #fbbf24; text-transform: uppercase; letter-spacing: .05em; }
+        .status-row { margin: 0 0 10px; }
+        .details.sales { grid-template-columns: 1fr 1fr; margin-top: 6px; }
+        .detail.wide { grid-column: span 2; }
+        .cta-row { display: flex; gap: 6px; margin-top: 10px; }
+        a.cta { flex: 1; text-align: center; padding: 9px 6px; border-radius: 6px; font-size: 12px; font-weight: 700; text-decoration: none; color: #fff; }
+        a.cta.wa { background: #16a34a; } a.cta.mail { background: #2563eb; }
+        a.cta:hover { filter: brightness(1.12); }
+        .linkbtn { margin-top: 8px; background: transparent; border-color: #3f444e; color: #d1d5db; }
+        #soldNote { display: none; margin-top: 10px; font-size: 11px; color: #9ca3af; }
+        #popup { max-height: calc(100vh - 100px); overflow-y: auto; }
+
+        /* GPU warning banner */
+        #gpu-banner {
+            display: none;
+            position: absolute;
+            top: 0; left: 0; right: 0;
+            z-index: 25;
+            background: linear-gradient(90deg, #92400e, #b45309);
+            color: #fffbeb;
+            padding: 10px 16px;
+            font-size: 13px;
+            text-align: center;
+            box-shadow: 0 2px 12px rgba(0,0,0,.35);
+        }
+        #gpu-banner strong { color: #fef3c7; }
+        #gpu-banner a { color: #fef3c7; text-decoration: underline; }
+        #gpu-banner button {
+            margin-left: 12px; width: auto; padding: 4px 10px; font-size: 12px;
+            background: rgba(0,0,0,.25); border: 1px solid rgba(255,255,255,.3); color: #fff;
+        }
+
+        /* Responsive */
+        .mobile-only, .sheet-head { display: none; }
+        #panelToggle, #panelClose { width: auto; margin: 0; }
+        @media (hover: none) { #tooltip { display: none !important; } }
+
+        @media (max-width: 720px), (max-height: 500px) {
+            .mobile-only { display: inline-block; }
+            .hide-m { display: none; }
+            .instruction { display: none; }
+
+            #panelToggle {
+                position: absolute; z-index: 6; top: calc(10px + env(safe-area-inset-top)); left: calc(10px + env(safe-area-inset-left));
+                padding: 11px 14px; font-size: 13px; border-radius: 10px; box-shadow: 0 4px 16px rgba(0,0,0,.35);
+            }
+            #panelToggle.active { background: #16a34a; border-color: #22c55e; }
+            .toolbar { top: calc(10px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); padding: 3px; gap: 0; border-radius: 10px; }
+            .toolbar button { min-width: 40px; min-height: 40px; padding: 0 8px; font-size: 18px; }
+            .toolbar .sep { height: 22px; }
+
+            #ui-overlay {
+                display: none; position: fixed; z-index: 7; left: 0; right: 0; bottom: 0; top: auto; width: auto;
+                max-height: 62vh; max-height: 62dvh; border-radius: 16px 16px 0 0; padding: 0 16px calc(16px + env(safe-area-inset-bottom));
+                overflow-y: auto; overscroll-behavior: contain; font-size: 14px;
+                box-shadow: 0 -8px 28px rgba(0,0,0,.45);
+            }
+            body.panel-open #ui-overlay { display: block; }
+            #ui-overlay h1, #ui-overlay > p { display: none; }
+            .sheet-head {
+                display: flex; position: sticky; top: 0; z-index: 2; justify-content: space-between; align-items: center;
+                padding: 14px 0 10px; margin-bottom: 4px; background: rgba(18, 20, 24, 0.98); font-size: 14px;
+            }
+            #panelClose { padding: 8px 18px; }
+            .field-label { font-size: 11px; margin-top: 4px; }
+            select, button, .search input { font-size: 16px; padding: 11px 10px; }
+            select, .search input { margin-bottom: 10px; }
+            .results { top: 48px; max-height: 38vh; }
+            input[type=range] { height: 30px; margin-bottom: 10px; }
+            details.sec summary { font-size: 13px; padding: 6px 0; }
+            #status-text { font-size: 12px; }
+
+            #legend {
+                right: auto; left: calc(10px + env(safe-area-inset-left)); bottom: auto; top: calc(62px + env(safe-area-inset-top));
+                max-width: calc(100vw - 20px); gap: 4px 12px; padding: 7px 10px; font-size: 11px;
+            }
+            body:has(#popup[style*="display: block"]) #legend { display: none !important; }
+
+            #popup {
+                top: auto; right: 8px; left: 8px; width: auto; bottom: calc(8px + env(safe-area-inset-bottom));
+                max-height: 56vh; max-height: 56dvh; padding: 14px 14px 16px; z-index: 6; border-radius: 14px;
+                box-shadow: 0 -6px 26px rgba(0,0,0,.45); overscroll-behavior: contain;
+            }
+            body.panel-open #popup { display: none !important; }
+            .popup-title { font-size: 17px; margin-bottom: 8px; }
+            #close { width: 36px; height: 36px; }
+            a.cta { padding: 13px 6px; font-size: 14px; }
+            .linkbtn { padding: 11px 10px; }
+
+            #gpu-banner { font-size: 12px; padding: 9px 12px; }
+        }
+        @media (max-width: 380px) { .details { grid-template-columns: 1fr 1fr; } .details .detail:first-child { grid-column: span 2; } }
+        @media (min-width: 721px) and (max-width: 1024px) and (min-height: 501px) {
+            #ui-overlay { width: 250px; } #popup { width: 250px; }
+        }
+    </style>
+
+    <script>
+        window.MODEL_URL = './assets/models/Building_Rebuild.glb';
+        window.__glbProgress = null;
+        window.__glb = (async () => {
+            const res = await fetch(window.MODEL_URL);
+            if (!res.ok) throw new Error('HTTP ' + res.status + ' while loading the GLB');
+            const total = Number(res.headers.get('content-length')) || 0;
+            const reader = res.body.getReader();
+            const chunks = [];
+            let got = 0;
+            for (;;) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                chunks.push(value);
+                got += value.length;
+                if (window.__glbProgress) window.__glbProgress(got, total);
+            }
+            const out = new Uint8Array(got);
+            let o = 0;
+            for (const c of chunks) { out.set(c, o); o += c.length; }
+            return out.buffer;
+        })();
+        window.__glb.catch(() => {});
+    </script>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.169.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.169.0/examples/jsm/"
+            }
+        }
+    </script>
+    <link rel="modulepreload" href="https://unpkg.com/three@0.169.0/build/three.module.js">
+    <link rel="modulepreload" href="https://unpkg.com/three@0.169.0/examples/jsm/controls/OrbitControls.js">
+    <link rel="modulepreload" href="https://unpkg.com/three@0.169.0/examples/jsm/loaders/GLTFLoader.js">
+    <link rel="modulepreload" href="https://unpkg.com/three@0.169.0/examples/jsm/loaders/DRACOLoader.js">
+    <link rel="modulepreload" href="https://unpkg.com/three@0.169.0/examples/jsm/libs/meshopt_decoder.module.js">
+    <link rel="modulepreload" href="https://unpkg.com/three@0.169.0/examples/jsm/environments/RoomEnvironment.js">
+</head>
+<body>
+
+    <div id="gpu-banner">
+        <strong>Software rendering detected.</strong>
+        3D performance may be limited on this browser.
+        For the best experience open this page in <strong>Firefox</strong> or <strong>Microsoft Edge</strong>.
+        <button id="gpuBannerClose">Dismiss</button>
+    </div>
+
+    <button id="panelToggle" class="mobile-only" aria-label="Open filters">&#9776; Filters</button>
+
+    <div id="ui-overlay">
+        <div class="sheet-head"><strong>Filters &amp; views</strong><button id="panelClose">Done</button></div>
+        <h1>Building_Rebuild.glb</h1>
+        <p>Select a building unit to view details</p>
+
+        <label class="field-label" for="buildingFilter">Building</label>
+        <select id="buildingFilter" disabled><option value="">All buildings</option></select>
+
+        <label class="field-label" for="floorFilter">Floor</label>
+        <select id="floorFilter" disabled><option value="">All floors</option></select>
+
+        <div class="search">
+            <input id="search" type="search" placeholder="Search building or unit..." aria-label="Search building or unit" autocomplete="off">
+            <div class="results" id="results"></div>
+        </div>
+
+        <details class="sec" id="salesSec" open>
+            <summary>Sales filters <span id="matchCount"></span></summary>
+            <label class="field-label" for="statusFilter">Status</label>
+            <select id="statusFilter">
+                <option value="">Any status</option><option value="available">Available</option>
+                <option value="reserved">Reserved</option><option value="sold">Sold</option>
+            </select>
+            <label class="field-label" for="bedFilter">Bedrooms</label>
+            <select id="bedFilter">
+                <option value="">Any</option><option value="1">1</option><option value="2">2</option>
+                <option value="3">3</option><option value="4">4+</option>
+            </select>
+            <label class="field-label" for="priceFilter">Max price <b id="priceLabel">Any</b></label>
+            <input type="range" id="priceFilter" min="0" max="100" value="100">
+            <label class="field-label" for="areaFilter">Min area <b id="areaLabel">Any</b></label>
+            <input type="range" id="areaFilter" min="0" max="100" value="0">
+        </details>
+
+        <label class="field-label" for="camera-select">Saved GLB Camera Views</label>
+        <select id="camera-select" disabled>
+            <option value="default">Default Overview</option>
+        </select>
+
+        <details class="sec" id="sunSec">
+            <summary>Sun &amp; shadows <span id="sunLabel">Default lighting</span></summary>
+            <select id="sunDate">
+                <option value="today">Today</option><option value="355">Winter solstice (Dec 21)</option>
+                <option value="79">Equinox (Mar 20)</option><option value="172">Summer solstice (Jun 21)</option>
+            </select>
+            <input type="range" id="sunSlider" min="0" max="100" value="55" aria-label="Time of day">
+            <button id="sunReset" class="ghostbtn">Default lighting</button>
+        </details>
+
+        <button id="toggle-fix-btn" disabled>Clean Siding Material: ON</button>
+        <div id="status-text">Loading model...</div>
+    </div>
+
+    <nav class="toolbar" aria-label="View controls">
+        <button id="zoomIn" title="Zoom in" aria-label="Zoom in">+</button>
+        <button id="zoomOut" title="Zoom out" aria-label="Zoom out">&minus;</button>
+        <i class="sep"></i>
+        <button id="reset" title="Reset view" aria-label="Reset view">&#8634;<span class="hide-m"> Reset view</span></button>
+    </nav>
+
+    <div class="instruction">Drag to rotate &middot; Scroll or pinch to zoom &middot; Hover or click a unit</div>
+    <div id="legend" style="display:none">
+        <span><i style="background:#22c55e"></i>Available <b id="cntAvailable">0</b></span>
+        <span><i style="background:#f59e0b"></i>Reserved <b id="cntReserved">0</b></span>
+        <span><i style="background:#9ca3af"></i>Sold <b id="cntSold">0</b></span>
+        <label><input type="checkbox" id="tintToggle"> Colour by availability</label>
+    </div>
+    <div id="tooltip" role="tooltip"></div>
+
+    <aside id="popup" aria-live="polite">
+        <div class="popup-top">
+            <div><div class="popup-kicker">Selected model part</div><h2 class="popup-title" id="title">Unit</h2></div>
+            <button id="close" aria-label="Close details">&times;</button>
+        </div>
+        <div class="status-row"><span class="badge" id="statusBadge" style="display:none"></span><span class="sample-tag" id="sampleTag">Sample data</span></div>
+        <div class="details">
+            <div class="detail"><span>Building</span><strong id="buildingDetail">-</strong></div>
+            <div class="detail"><span>Floor</span><strong id="floorDetail">-</strong></div>
+            <div class="detail"><span>Unit</span><strong id="unitDetail">-</strong></div>
+        </div>
+        <div class="details sales" id="salesDetails" style="display:none">
+            <div class="detail wide"><span>Price</span><strong id="priceDetail" style="font-size:15px">-</strong></div>
+            <div class="detail"><span>Area</span><strong id="areaDetail">-</strong></div>
+            <div class="detail"><span>Price / sq ft</span><strong id="ppsDetail">-</strong></div>
+            <div class="detail"><span>Bedrooms</span><strong id="bedDetail">-</strong></div>
+            <div class="detail"><span>Bathrooms</span><strong id="bathDetail">-</strong></div>
+            <div class="detail wide"><span>Facing</span><strong id="facingDetail">-</strong></div>
+            <div class="detail wide" id="noteWrap"><span>Note</span><strong id="noteDetail">-</strong></div>
+        </div>
+        <div class="cta-row" id="ctaRow" style="display:none">
+            <a class="cta wa" id="waBtn" target="_blank" rel="noopener">WhatsApp</a>
+            <a class="cta mail" id="mailBtn">Email</a>
+        </div>
+        <div id="soldNote">This unit has been sold.</div>
+        <button class="linkbtn" id="copyLink" style="display:none">Copy link to this unit</button>
+        <div class="mesh-name" id="objectName"></div>
+    </aside>
+
+    <div id="loading">Loading 3D Model...</div>
+    <div id="canvas-container"></div>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+        import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+        import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+        import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+        const MODEL_URL = window.MODEL_URL;
+        const MODEL_DIR = MODEL_URL.replace(/[^/]*$/, '');
+
+        const MAX_ABS_NORMAL_Y = 0.22;
+        const MIN_WORLD_AREA = 0.035;
+        const MAX_LUMA = 0.24;
+        const MAX_SATURATION = 0.07;
+        const UV_WORLD_SCALE = 0.36;
+        const SAMPLE_TEXTURE_SIZE = 2048;
+        const DEFAULT_FOV = 45;
+        const IS_TOUCH = matchMedia('(pointer: coarse)').matches;
+
+        // Will be lowered further if software rendering is detected
+        let SHADOW_MAP_SIZE = IS_TOUCH ? 2048 : 4096;
+        let LIGHT_MODE = false;          // set true when software GPU is detected
+        let SKIP_SIDING_CLEANUP = false; // heavy geometry work – skip on software
+
+        const SITE_LAYER_ORDER = [
+            [/Site_Grass/i, 0],
+            [/Site_Road/i, 1],
+            [/Site_Paving/i, 2],
+            [/Site_Sidewalk/i, 2],
+            [/Site_Curb/i, 3]
+        ];
+
+        const GLOW_COLOR = new THREE.Color(0.05, 0.35, 0.28);
+
+        /* ---------- Sales data helpers ---------- */
+        const DEFAULT_CONFIG = {
+            projectName: 'Project', whatsappNumber: '', email: '', currency: 'USD', locale: 'en-US',
+            latitude: 23.81, northOffsetDeg: 0, useSampleData: true, sheetCsvUrl: ''
+        };
+        const unitsModulePromise = import('./units.js').catch((e) => {
+            console.warn('[units] units.js not found or invalid - using generated sample data', e);
+            return null;
+        });
+
+        const STATUS = {
+            available: { label: 'Available', color: '#22c55e' },
+            reserved: { label: 'Reserved', color: '#f59e0b' },
+            sold: { label: 'Sold', color: '#9ca3af' }
+        };
+        const STATUS_COLOR = {};
+        for (const k of Object.keys(STATUS)) STATUS_COLOR[k] = new THREE.Color(STATUS[k].color);
+        const TINT_STRENGTH = 0.22;
+
+        const pad2 = (v) => (v === undefined || v === null || v === '' ? '' : String(v).replace(/\D/g, '').padStart(2, '0'));
+
+        function normalizeUnit(r) {
+            const status = String(r.status || 'available').toLowerCase().trim();
+            return {
+                building: pad2(r.building), floor: pad2(r.floor), unit: pad2(r.unit),
+                status: STATUS[status] ? status : 'available',
+                price: Number(r.price) || 0,
+                areaSqft: Number(r.areaSqft ?? r.areasqft ?? r.area_sqft ?? r.area) || 0,
+                bedrooms: Number(r.bedrooms) || 0, bathrooms: Number(r.bathrooms) || 0,
+                facing: r.facing || '', note: r.note || ''
+            };
+        }
+
+        function hashStr(str) {
+            let h = 2166136261;
+            for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+            return h >>> 0;
+        }
+        function sampleUnit(d) {
+            let seed = hashStr(`${d.building}|${d.floor}|${d.unit}`);
+            const rnd = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+            const beds = 1 + Math.floor(rnd() * 4);
+            const area = Math.round(([620, 900, 1180, 1520][beds - 1] * (0.92 + rnd() * 0.16)) / 10) * 10;
+            const rate = 7500 + (Number(d.floor) || 1) * 180 + rnd() * 400;
+            const x = rnd();
+            return {
+                building: d.building, floor: d.floor, unit: d.unit,
+                status: x < 0.55 ? 'available' : x < 0.75 ? 'reserved' : 'sold',
+                price: Math.round((area * rate) / 10000) * 10000, areaSqft: area,
+                bedrooms: beds, bathrooms: Math.max(1, Math.min(beds, 1 + Math.floor(rnd() * beds))),
+                facing: ['North', 'East', 'South', 'West'][Math.floor(rnd() * 4)], note: '', sample: true
+            };
+        }
+
+        function parseCsv(text) {
+            const rows = []; let row = [], cur = '', q = false;
+            for (let i = 0; i < text.length; i++) {
+                const c = text[i];
+                if (q) { if (c === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; }
+                else if (c === '"') q = true;
+                else if (c === ',') { row.push(cur); cur = ''; }
+                else if (c === '\n') { row.push(cur); rows.push(row); row = []; cur = ''; }
+                else if (c !== '\r') cur += c;
+            }
+            if (cur !== '' || row.length) { row.push(cur); rows.push(row); }
+            return rows.filter((r) => r.some((v) => v.trim() !== ''));
+        }
+        async function fetchSheetRows(url) {
+            const res = await fetch(url, { cache: 'no-cache' });
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            const [head, ...body] = parseCsv(await res.text());
+            const cols = head.map((h) => h.trim().toLowerCase().replace(/[^a-z0-9]/g, ''));
+            return body.map((r) => Object.fromEntries(cols.map((c, i) => [c === 'areasqft' ? 'areaSqft' : c, (r[i] || '').trim()])));
+        }
+
+        /* ---------- Solar position ---------- */
+        const RAD = Math.PI / 180;
+        function sunDeclination(doy) { return 23.44 * RAD * Math.sin((2 * Math.PI * (284 + doy)) / 365); }
+        function sunriseSunset(lat, doy) {
+            const c = THREE.MathUtils.clamp(-Math.tan(lat * RAD) * Math.tan(sunDeclination(doy)), -1, 1);
+            const h0 = Math.acos(c) / (15 * RAD);
+            return [12 - h0, 12 + h0];
+        }
+        function solarPosition(lat, doy, hour) {
+            const decl = sunDeclination(doy), phi = lat * RAD, H = (hour - 12) * 15 * RAD;
+            const el = Math.asin(Math.sin(phi) * Math.sin(decl) + Math.cos(phi) * Math.cos(decl) * Math.cos(H));
+            const cosAz = (Math.sin(decl) - Math.sin(el) * Math.sin(phi)) / (Math.cos(el) * Math.cos(phi));
+            let az = Math.acos(THREE.MathUtils.clamp(cosAz, -1, 1));
+            if (H > 0) az = 2 * Math.PI - az;
+            return { el, az };
+        }
+        const fmtHour = (h) => {
+            const m = Math.round(h * 60), hh = Math.floor(m / 60) % 24, mm = String(m % 60).padStart(2, '0');
+            return `${((hh + 11) % 12) + 1}:${mm} ${hh < 12 ? 'AM' : 'PM'}`;
+        };
+
+        const $ = (id) => document.getElementById(id);
+        const loadingEl = $('loading');
+        const statusEl = $('status-text');
+        const cameraSelect = $('camera-select');
+        const toggleBtn = $('toggle-fix-btn');
+        const buildingSelect = $('buildingFilter');
+        const floorSelect = $('floorFilter');
+        const searchInput = $('search');
+        const resultsEl = $('results');
+        const tooltipEl = $('tooltip');
+        const popupEl = $('popup');
+        const gpuBanner = $('gpu-banner');
+
+        $('panelToggle').addEventListener('click', () => document.body.classList.toggle('panel-open'));
+        $('panelClose').addEventListener('click', () => document.body.classList.remove('panel-open'));
+        $('gpuBannerClose').addEventListener('click', () => { gpuBanner.style.display = 'none'; });
+
+        const secs = () => (performance.now() / 1000).toFixed(1) + 's';
+        const marks = {};
+
+        window.__glbProgress = (got, total) => {
+            const mb = (got / 1048576).toFixed(1);
+            loadingEl.textContent = total
+                ? `Downloading model... ${mb} / ${(total / 1048576).toFixed(1)} MB`
+                : `Downloading model... ${mb} MB`;
+        };
+
+        /* ---------- Renderer / scene ---------- */
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x22252a);
+
+        const camera = new THREE.PerspectiveCamera(DEFAULT_FOV, window.innerWidth / window.innerHeight, 0.1, 2000);
+
+        const renderer = new THREE.WebGLRenderer({
+            antialias: true,
+            powerPreference: 'high-performance',
+            logarithmicDepthBuffer: true
+        });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, IS_TOUCH ? 1.5 : 2));
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.05;
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.shadowMap.autoUpdate = false;
+        container.appendChild(renderer.domElement);
+
+        /* ---------- GPU detection & light mode ---------- */
+        function detectGPU() {
+            const gl = renderer.getContext();
+            const debugInfo = gl.getExtension('WEBGL_debug_renderer_info');
+            let vendor = 'unknown', rendererStr = 'unknown', software = false;
+
+            if (debugInfo) {
+                vendor = gl.getParameter(debugInfo.UNMASKED_VENDOR_WEBGL) || vendor;
+                rendererStr = gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL) || rendererStr;
+                software = /SwiftShader|llvmpipe|Microsoft Basic Render Driver|Software Rasterizer|SoftGL|ANGLE \(Microsoft/i.test(rendererStr);
+            } else {
+                // Fallback: some browsers hide the extension
+                const r = gl.getParameter(gl.RENDERER) || '';
+                software = /SwiftShader|llvmpipe|Software/i.test(r);
+                rendererStr = r;
+            }
+
+            console.log('[viewer] GPU:', { vendor, renderer: rendererStr, software });
+
+            if (software) {
+                LIGHT_MODE = true;
+                SKIP_SIDING_CLEANUP = true;
+                SHADOW_MAP_SIZE = 1024;
+
+                // Force light settings
+                renderer.setPixelRatio(1);
+                renderer.shadowMap.enabled = false;
+                renderer.toneMappingExposure = 0.95;
+
+                // Show banner
+                gpuBanner.style.display = 'block';
+            }
+
+            return { vendor, renderer: rendererStr, software };
+        }
+
+        const gpuInfo = detectGPU();
+
+        const pmremGenerator = new THREE.PMREMGenerator(renderer);
+        scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+
+        const dirLight = new THREE.DirectionalLight(0xffffff, LIGHT_MODE ? 1.1 : 1.65);
+        dirLight.position.set(40, 65, 45);
+        dirLight.castShadow = !LIGHT_MODE;
+        if (!LIGHT_MODE) {
+            dirLight.shadow.mapSize.set(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
+        }
+        scene.add(dirLight);
+        scene.add(dirLight.target);
+
+        const fillLight = new THREE.DirectionalLight(0xe0ecff, LIGHT_MODE ? 0.35 : 0.5);
+        fillLight.position.set(-40, 30, -35);
+        scene.add(fillLight);
+
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+
+        let needsRender = true;
+        let onFirstRender = null;
+        let tween = null;
+        const requestRender = () => { needsRender = true; };
+        controls.addEventListener('change', requestRender);
+        controls.addEventListener('start', () => { tween = null; });
+
+        const sceneCenter = new THREE.Vector3();
+        let sceneRadius = 100;
+
+        function updateClipPlanes() {
+            const d = camera.position.distanceTo(sceneCenter);
+            const far = d + sceneRadius;
+            const near = Math.max(far / 2000, 0.05);
+            if (Math.abs(camera.far - far) > 1e-3 || Math.abs(camera.near - near) > 1e-5) {
+                camera.far = far;
+                camera.near = near;
+                camera.updateProjectionMatrix();
+            }
+        }
+
+        function flyTo(position, target, ms = 450) {
+            tween = {
+                p0: camera.position.clone(), t0: controls.target.clone(),
+                p1: position.clone(), t1: target.clone(),
+                start: performance.now(), ms
+            };
+            requestRender();
+        }
+
+        function frame() {
+            requestAnimationFrame(frame);
+            if (tween) {
+                const k = Math.min(1, (performance.now() - tween.start) / tween.ms);
+                const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+                camera.position.lerpVectors(tween.p0, tween.p1, e);
+                controls.target.lerpVectors(tween.t0, tween.t1, e);
+                if (k >= 1) tween = null;
+                needsRender = true;
+            }
+            const moved = controls.update();
+            if (!needsRender && !moved) return;
+            needsRender = false;
+            updateClipPlanes();
+            renderer.render(scene, camera);
+            if (onFirstRender) {
+                const cb = onFirstRender;
+                onFirstRender = null;
+                cb();
+            }
+        }
+        frame();
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            requestRender();
+        });
+
+        /* ---------- Procedural siding (only used when not in light mode) ---------- */
+        function createCleanDarkSidingMaterial(maxAnisotropy) {
+            const size = 512;
+            const colorCanvas = document.createElement('canvas');
+            colorCanvas.width = colorCanvas.height = size;
+            const ctx = colorCanvas.getContext('2d');
+            const bumpCanvas = document.createElement('canvas');
+            bumpCanvas.width = bumpCanvas.height = size;
+            const bCtx = bumpCanvas.getContext('2d');
+
+            ctx.fillStyle = '#363534';
+            ctx.fillRect(0, 0, size, size);
+            bCtx.fillStyle = '#d4d4d4';
+            bCtx.fillRect(0, 0, size, size);
+
+            const slats = 12;
+            const step = size / slats;
+            for (let i = 0; i < slats; i++) {
+                const x = i * step;
+                ctx.fillStyle = i % 2 === 0 ? '#383736' : '#343332';
+                ctx.fillRect(x + 3, 0, step - 4, size);
+                ctx.fillStyle = '#1c1c1b';
+                ctx.fillRect(x, 0, 3, size);
+                ctx.fillStyle = '#464543';
+                ctx.fillRect(x + 3, 0, 1.5, size);
+                bCtx.fillStyle = '#242424';
+                bCtx.fillRect(x, 0, 3, size);
+                bCtx.fillStyle = '#f0f0f0';
+                bCtx.fillRect(x + 3, 0, 1.5, size);
+            }
+
+            const map = new THREE.CanvasTexture(colorCanvas);
+            map.colorSpace = THREE.SRGBColorSpace;
+            map.wrapS = map.wrapT = THREE.RepeatWrapping;
+            map.anisotropy = maxAnisotropy;
+
+            const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+            bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+            bumpMap.anisotropy = maxAnisotropy;
+
+            return new THREE.MeshStandardMaterial({
+                map, bumpMap, bumpScale: 0.018, roughness: 0.76, metalness: 0.05
+            });
+        }
+
+        function extractTexturePixels(texture) {
+            const img = texture && texture.image;
+            if (!img) return null;
+            const w = img.width || img.naturalWidth || img.videoWidth;
+            const h = img.height || img.naturalHeight || img.videoHeight;
+            if (!w || !h) return null;
+
+            const scale = Math.min(1, SAMPLE_TEXTURE_SIZE / Math.max(w, h));
+            const tw = Math.max(1, Math.round(w * scale));
+            const th = Math.max(1, Math.round(h * scale));
+
+            let src = img, sw = w, sh = h;
+            while (sw > tw * 2 || sh > th * 2) {
+                const nw = Math.max(tw, Math.ceil(sw / 2));
+                const nh = Math.max(th, Math.ceil(sh / 2));
+                const c = document.createElement('canvas');
+                c.width = nw; c.height = nh;
+                const cx = c.getContext('2d');
+                cx.imageSmoothingQuality = 'high';
+                cx.drawImage(src, 0, 0, nw, nh);
+                src = c; sw = nw; sh = nh;
+            }
+            const c = document.createElement('canvas');
+            c.width = tw; c.height = th;
+            const ctx = c.getContext('2d', { willReadFrequently: true });
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(src, 0, 0, tw, th);
+            return {
+                data: ctx.getImageData(0, 0, tw, th).data,
+                width: tw, height: th, flipY: !!texture.flipY
+            };
+        }
+
+        const sample = { luma: 0, sat: 0 };
+        function sampleTriangle(td, u0, v0, u1, v1, u2, v2) {
+            const { data, width, height, flipY } = td;
+            let lumaSum = 0, maxSat = 0;
+            for (let k = 0; k < 4; k++) {
+                let u, v;
+                if (k === 0) { u = (u0 + u1 + u2) / 3; v = (v0 + v1 + v2) / 3; }
+                else if (k === 1) { u = (u0 + u1) * 0.5; v = (v0 + v1) * 0.5; }
+                else if (k === 2) { u = (u1 + u2) * 0.5; v = (v1 + v2) * 0.5; }
+                else { u = (u2 + u0) * 0.5; v = (v2 + v0) * 0.5; }
+                u -= Math.floor(u); v -= Math.floor(v);
+                if (flipY) v = 1 - v;
+                const px = Math.min(width - 1, (u * width) | 0);
+                const py = Math.min(height - 1, (v * height) | 0);
+                const i = (py * width + px) * 4;
+                const r = data[i] / 255, g = data[i + 1] / 255, b = data[i + 2] / 255;
+                lumaSum += 0.2126 * r + 0.7152 * g + 0.0722 * b;
+                const sat = Math.max(r, g, b) - Math.min(r, g, b);
+                if (sat > maxSat) maxSat = sat;
+            }
+            sample.luma = lumaSum / 4;
+            sample.sat = maxSat;
+        }
+
+        function readFloats(attr) {
+            if (!attr.isInterleavedBufferAttribute && attr.array instanceof Float32Array) return attr.array;
+            const n = attr.count, s = attr.itemSize;
+            const out = new Float32Array(n * s);
+            for (let i = 0; i < n; i++) {
+                out[i * s] = attr.getX(i);
+                if (s > 1) out[i * s + 1] = attr.getY(i);
+                if (s > 2) out[i * s + 2] = attr.getZ(i);
+                if (s > 3) out[i * s + 3] = attr.getW(i);
+            }
+            return out;
+        }
+
+        function extendAttribute(attr, srcVerts) {
+            const s = attr.itemSize, n = attr.count, m = srcVerts.length;
+            let Ctor, base, normalized;
+            if (attr.isInterleavedBufferAttribute) {
+                Ctor = Float32Array; base = readFloats(attr); normalized = false;
+            } else {
+                Ctor = attr.array.constructor; base = attr.array; normalized = attr.normalized;
+            }
+            const out = new Ctor((n + m) * s);
+            out.set(base.subarray(0, n * s));
+            for (let k = 0; k < m; k++) {
+                const from = srcVerts[k] * s, to = (n + k) * s;
+                for (let c = 0; c < s; c++) out[to + c] = base[from + c];
+            }
+            return new THREE.BufferAttribute(out, s, normalized);
+        }
+
+        function buildCleanGeometry(node, texData) {
+            const src = node.geometry;
+            const posA = src.attributes.position, uvA = src.attributes.uv;
+            if (!posA || !uvA) return null;
+            if (src.morphAttributes && Object.keys(src.morphAttributes).length) return null;
+
+            const vCount = posA.count;
+            const srcIndex = src.index ? src.index.array : null;
+            const triCount = Math.floor((srcIndex ? src.index.count : vCount) / 3);
+
+            const pos = readFloats(posA);
+            const uv = readFloats(uvA);
+
+            const me = node.matrixWorld.elements;
+            const wp = new Float32Array(vCount * 3);
+            for (let i = 0; i < vCount; i++) {
+                const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2];
+                wp[i * 3]     = me[0] * x + me[4] * y + me[8]  * z + me[12];
+                wp[i * 3 + 1] = me[1] * x + me[5] * y + me[9]  * z + me[13];
+                wp[i * 3 + 2] = me[2] * x + me[6] * y + me[10] * z + me[14];
+            }
+
+            const darkTris = [];
+            const darkUV = [];
+            const triVerts = new Uint32Array(3);
+
+            for (let t = 0; t < triCount; t++) {
+                const a = srcIndex ? srcIndex[t * 3]     : t * 3;
+                const b = srcIndex ? srcIndex[t * 3 + 1] : t * 3 + 1;
+                const c = srcIndex ? srcIndex[t * 3 + 2] : t * 3 + 2;
+
+                const ax = wp[a * 3], ay = wp[a * 3 + 1], az = wp[a * 3 + 2];
+                const e1x = wp[b * 3] - ax, e1y = wp[b * 3 + 1] - ay, e1z = wp[b * 3 + 2] - az;
+                const e2x = wp[c * 3] - ax, e2y = wp[c * 3 + 1] - ay, e2z = wp[c * 3 + 2] - az;
+                const nx = e1y * e2z - e1z * e2y;
+                const ny = e1z * e2x - e1x * e2z;
+                const nz = e1x * e2y - e1y * e2x;
+                const len = Math.sqrt(nx * nx + ny * ny + nz * nz);
+                if (len < 1e-12) continue;
+                if (Math.abs(ny / len) >= MAX_ABS_NORMAL_Y) continue;
+                if (len * 0.5 <= MIN_WORLD_AREA) continue;
+
+                sampleTriangle(texData,
+                    uv[a * 2], uv[a * 2 + 1], uv[b * 2], uv[b * 2 + 1], uv[c * 2], uv[c * 2 + 1]);
+                if (!(sample.luma < MAX_LUMA && sample.sat < MAX_SATURATION)) continue;
+
+                const tl = Math.sqrt(nx * nx + nz * nz);
+                if (tl < 1e-9) continue;
+                const tx = nz / tl, tz = -nx / tl;
+
+                darkTris.push(t);
+                triVerts[0] = a; triVerts[1] = b; triVerts[2] = c;
+                for (let k = 0; k < 3; k++) {
+                    const vi = triVerts[k];
+                    darkUV.push(
+                        (wp[vi * 3] * tx + wp[vi * 3 + 2] * tz) * UV_WORLD_SCALE,
+                        wp[vi * 3 + 1] * UV_WORLD_SCALE
+                    );
+                }
+            }
+
+            const darkCount = darkTris.length;
+            if (darkCount === 0) return null;
+
+            const srcVerts = new Uint32Array(darkCount * 3);
+            for (let k = 0; k < darkCount; k++) {
+                const t = darkTris[k];
+                for (let j = 0; j < 3; j++) srcVerts[k * 3 + j] = srcIndex ? srcIndex[t * 3 + j] : t * 3 + j;
+            }
+
+            const isDark = new Uint8Array(triCount);
+            for (let k = 0; k < darkCount; k++) isDark[darkTris[k]] = 1;
+            const index = new Uint32Array(triCount * 3);
+            let w = 0;
+            for (let t = 0; t < triCount; t++) {
+                if (isDark[t]) continue;
+                for (let j = 0; j < 3; j++) index[w++] = srcIndex ? srcIndex[t * 3 + j] : t * 3 + j;
+            }
+            const origIndexCount = w;
+            for (let k = 0; k < darkCount * 3; k++) index[w++] = vCount + k;
+
+            const geom = new THREE.BufferGeometry();
+            for (const name of Object.keys(src.attributes)) {
+                if (name === 'uv') continue;
+                geom.setAttribute(name, extendAttribute(src.attributes[name], srcVerts));
+            }
+            const newUV = new Float32Array((vCount + darkCount * 3) * 2);
+            newUV.set(uv.subarray(0, vCount * 2));
+            newUV.set(darkUV, vCount * 2);
+            geom.setAttribute('uv', new THREE.BufferAttribute(newUV, 2));
+            geom.setIndex(new THREE.BufferAttribute(index, 1));
+
+            if (origIndexCount > 0) {
+                geom.addGroup(0, origIndexCount, 0);
+                geom.addGroup(origIndexCount, darkCount * 3, 1);
+            } else {
+                geom.addGroup(0, darkCount * 3, 0);
+            }
+            if (src.boundingSphere) geom.boundingSphere = src.boundingSphere.clone();
+            if (src.boundingBox) geom.boundingBox = src.boundingBox.clone();
+
+            return { geom, darkCount, hasOriginal: origIndexCount > 0 };
+        }
+
+        function tagsOf(node) {
+            const m = Array.isArray(node.material) ? node.material[0] : node.material;
+            return [node.name, node.parent && node.parent.name, m && m.name].filter(Boolean).join(' ');
+        }
+
+        function siteLayer(tag) {
+            for (const [re, order] of SITE_LAYER_ORDER) if (re.test(tag)) return order;
+            return 0;
+        }
+
+        function partName(node) {
+            for (let o = node; o; o = o.parent) {
+                if (/(Building|Floor|Unit)[_\s.-]*\d+/i.test(o.name || '')) return o.name;
+            }
+            return node.name || '';
+        }
+
+        function parseName(name) {
+            const building = (name.match(/Building[_\s.-]*(\d+)/i) || [])[1];
+            const floor = (name.match(/Floor[_\s.-]*(\d+)/i) || [])[1];
+            const unit = (name.match(/Unit[_\s.-]*(\d+)/i) || [])[1];
+            const pad = (v) => (v ? String(v).padStart(2, '0') : '');
+            return {
+                name, building: pad(building), floor: pad(floor), unit: pad(unit),
+                isSite: /\bsite[_\s.-]/i.test(name) || /^3D View:/i.test(name)
+            };
+        }
+
+        const labelOf = (d) => d.unit ? `Unit ${d.unit}`
+            : d.floor ? `Building ${d.building} · Floor ${d.floor}`
+            : d.building ? `Building ${d.building}` : d.name;
+
+        const shortLabel = (d) =>
+            [d.unit ? `Unit ${d.unit}` : null, d.building ? `Building ${d.building}` : null, d.floor ? `Floor ${d.floor}` : null]
+                .filter(Boolean).join(' · ') || d.name;
+
+        function showError(err) {
+            console.error(err);
+            loadingEl.style.display = '';
+            loadingEl.classList.add('error');
+            loadingEl.textContent = `Could not load the model: ${err && err.message ? err.message : err}. ` +
+                `Serve this page over http(s) and check the path in window.MODEL_URL.`;
+            statusEl.textContent = 'Load failed';
+        }
+
+        const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
+        const yieldToMain = () => new Promise((r) => setTimeout(r, 0));
+
+        (async () => {
+            const draco = new DRACOLoader();
+            draco.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/');
+            const loader = new GLTFLoader();
+            loader.setDRACOLoader(draco);
+            loader.setMeshoptDecoder(MeshoptDecoder);
+
+            let gltf;
+            try {
+                const buffer = await window.__glb;
+                marks.download = secs();
+                loadingEl.textContent = 'Decoding model and textures...';
+                await nextFrame();
+                const isGlb = new Uint8Array(buffer, 0, 4).every((b, i) => b === 'glTF'.charCodeAt(i));
+                const data = isGlb ? buffer : new TextDecoder().decode(buffer);
+                gltf = await new Promise((res, rej) => loader.parse(data, MODEL_DIR, res, rej));
+                marks.parse = secs();
+            } catch (err) { showError(err); return; }
+
+            const model = gltf.scene;
+            const maxAnisotropy = LIGHT_MODE ? 1 : renderer.capabilities.getMaxAnisotropy();
+            model.updateMatrixWorld(true);
+
+            const initialSphere = new THREE.Box3().setFromObject(model).getBoundingSphere(new THREE.Sphere());
+            const layerStep = Math.max(0.003, initialSphere.radius * 2e-5);
+
+            const buildingMeshes = [];
+            const meshes = [];
+            const selectable = [];
+            const meta = new Map();
+
+            model.traverse((node) => {
+                if (!node.isMesh) return;
+                const tag = tagsOf(node);
+                const isSite = /Site_/i.test(tag);
+                const isBuilding = !isSite && /Building_/i.test(tag);
+
+                node.castShadow = !isSite && !LIGHT_MODE;
+                node.receiveShadow = !LIGHT_MODE;
+
+                const mats = Array.isArray(node.material) ? node.material : [node.material];
+                for (const m of mats) {
+                    if (!m) continue;
+                    for (const key of Object.keys(m)) {
+                        const t = m[key];
+                        if (t && t.isTexture) t.anisotropy = maxAnisotropy;
+                    }
+                }
+
+                if (isSite) {
+                    const order = siteLayer(tag);
+                    if (order > 0 && node.parent) {
+                        const inv = new THREE.Matrix4().copy(node.parent.matrixWorld).invert();
+                        const p0 = new THREE.Vector3(0, 0, 0).applyMatrix4(inv);
+                        const p1 = new THREE.Vector3(0, order * layerStep, 0).applyMatrix4(inv);
+                        node.position.add(p1.sub(p0));
+                        node.updateMatrix();
+                    }
+                }
+
+                const d = parseName(partName(node));
+                if (isSite) d.isSite = true;
+                if (!d.building && isBuilding) d.building = parseName(tag).building;
+                meta.set(node, d);
+                meshes.push(node);
+
+                if (isBuilding) buildingMeshes.push(node);
+
+                if (d.building && !d.isSite) {
+                    node.material = Array.isArray(node.material) ? node.material.map((m) => m.clone()) : node.material.clone();
+                    node.userData.glowMats = Array.isArray(node.material) ? [...node.material] : [node.material];
+                    selectable.push(node);
+                }
+            });
+
+            scene.add(model);
+            scene.updateMatrixWorld(true);
+            model.traverse((o) => { o.matrixAutoUpdate = false; });
+
+            const buildingBox = new THREE.Box3();
+            buildingMeshes.forEach((n) => buildingBox.expandByObject(n));
+
+            const box = new THREE.Box3().setFromObject(model);
+            const size = box.getSize(new THREE.Vector3());
+            const center = box.getCenter(new THREE.Vector3());
+            const sphere = box.getBoundingSphere(new THREE.Sphere());
+            sceneCenter.copy(center);
+            sceneRadius = sphere.radius;
+
+            const maxDim = Math.max(size.x, size.y, size.z);
+            const fov = camera.fov * (Math.PI / 180);
+            const dist = Math.abs(maxDim / 2 / Math.tan(fov / 2)) * 1.15;
+            const defaultPos = new THREE.Vector3(center.x - dist * 0.7, center.y + dist * 0.45, center.z + dist * 0.7);
+            const defaultTarget = center.clone();
+
+            camera.position.copy(defaultPos);
+            controls.target.copy(defaultTarget);
+            controls.maxDistance = sceneRadius * 10;
+            controls.update();
+
+            const shadowBox = buildingBox.isEmpty() ? box : buildingBox;
+            const shadowSphere = shadowBox.getBoundingSphere(new THREE.Sphere());
+            const sr = shadowSphere.radius * 1.15;
+            const sunDir = new THREE.Vector3(0.45, 0.75, 0.5).normalize();
+            dirLight.target.position.copy(shadowSphere.center);
+            dirLight.position.copy(shadowSphere.center).addScaledVector(sunDir, sr * 2);
+
+            if (!LIGHT_MODE) {
+                const sc = dirLight.shadow.camera;
+                sc.left = -sr; sc.right = sr; sc.top = sr; sc.bottom = -sr;
+                sc.near = 0.1; sc.far = sr * 4;
+                sc.updateProjectionMatrix();
+                const texel = (2 * sr) / SHADOW_MAP_SIZE;
+                dirLight.shadow.normalBias = texel * 1.5;
+                dirLight.shadow.bias = -0.0002;
+                dirLight.shadow.radius = 2;
+            }
+
+            fillLight.position.copy(center).addScaledVector(new THREE.Vector3(-0.6, 0.4, -0.5).normalize(), sceneRadius * 2);
+            renderer.shadowMap.needsUpdate = true;
+
+            /* ---------- Sales data ---------- */
+            const unitsMod = await unitsModulePromise;
+            const cfg = { ...DEFAULT_CONFIG, ...((unitsMod && unitsMod.CONFIG) || {}) };
+            let rows = (unitsMod && unitsMod.UNITS) || [];
+            if (cfg.sheetCsvUrl) {
+                try { rows = await fetchSheetRows(cfg.sheetCsvUrl); }
+                catch (err) { console.warn('[units] Google Sheet could not be loaded', err); }
+            }
+            const keyOf = (d) => `${d.building}|${d.floor}|${d.unit}`;
+            const unitIndex = new Map();
+            rows.map(normalizeUnit).forEach((u) => unitIndex.set(keyOf(u), u));
+            const withUnit = selectable.filter((m) => meta.get(m).unit);
+            const salesMeshes = withUnit.length ? withUnit : selectable;
+            const unitOf = new Map();
+            for (const m of salesMeshes) {
+                const d = meta.get(m);
+                const u = unitIndex.get(keyOf(d)) || (cfg.useSampleData ? sampleUnit(d) : null);
+                if (u) unitOf.set(m, u);
+            }
+            const unitId = (d) => [d.building && `B${d.building}`, d.floor && `F${d.floor}`, d.unit && `U${d.unit}`]
+                .filter(Boolean).join('-') || d.name;
+            let money;
+            try { money = new Intl.NumberFormat(cfg.locale, { style: 'currency', currency: cfg.currency, maximumFractionDigits: 0 }); }
+            catch (e) { money = { format: (n) => `${cfg.currency} ${Math.round(n).toLocaleString()}` }; }
+
+            const uniqueUnits = new Map();
+            for (const [m, u] of unitOf) uniqueUnits.set(keyOf(meta.get(m)), u);
+
+            /* ---------- Highlight / tint ---------- */
+            let selected = null, hovered = null;
+            const glowing = new Set();
+            const notMatching = new Set();
+            const tintToggle = $('tintToggle');
+
+            function paint(mesh) {
+                const rec = unitOf.get(mesh);
+                const on = glowing.has(mesh);
+                const skip = notMatching.has(mesh);
+                for (const m of mesh.userData.glowMats || []) {
+                    if (!m.emissive) continue;
+                    const o = m.userData.orig || (m.userData.orig = {
+                        c: m.emissive.clone(), i: m.emissiveIntensity, t: m.transparent, o: m.opacity, dw: m.depthWrite
+                    });
+                    if (on) {
+                        m.emissive.copy(GLOW_COLOR); m.emissiveIntensity = 1;
+                    } else if (rec && tintToggle.checked && !skip) {
+                        m.emissive.copy(o.c).add(STATUS_COLOR[rec.status]); m.emissiveIntensity = TINT_STRENGTH;
+                    } else {
+                        m.emissive.copy(o.c); m.emissiveIntensity = o.i;
+                    }
+                }
+                requestRender();
+            }
+            function syncGlow() {
+                const prev = [...glowing];
+                glowing.clear();
+                for (const m of [selected, hovered]) if (m) glowing.add(m);
+                new Set([...prev, ...glowing]).forEach(paint);
+            }
+            tintToggle.addEventListener('change', () => unitOf.forEach((_, m) => paint(m)));
+
+            function focusOn(list) {
+                const b = new THREE.Box3();
+                list.forEach((m) => b.expandByObject(m));
+                if (b.isEmpty()) return;
+                const c = b.getCenter(new THREE.Vector3());
+                const r = b.getBoundingSphere(new THREE.Sphere()).radius;
+                const dir = camera.position.clone().sub(controls.target).normalize();
+                const fit = r / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2));
+                const d = Math.max(fit * 0.9, r * 1.6, 1);
+                flyTo(c.clone().addScaledVector(dir, d), c);
+            }
+
+            function setHash(id) {
+                try {
+                    history.replaceState(null, '', id ? `#unit=${encodeURIComponent(id)}` : location.pathname + location.search);
+                } catch (e) {}
+            }
+
+            function setSelected(mesh, { focus = true } = {}) {
+                selected = mesh;
+                syncGlow();
+                if (!mesh) { popupEl.style.display = 'none'; setHash(null); return; }
+                document.body.classList.remove('panel-open');
+                const d = meta.get(mesh);
+                const rec = unitOf.get(mesh);
+                $('title').textContent = labelOf(d);
+                $('buildingDetail').textContent = d.building ? `Building ${d.building}` : 'Not identified';
+                $('floorDetail').textContent = d.floor ? `Floor ${d.floor}` : 'Not identified';
+                $('unitDetail').textContent = d.unit ? `Unit ${d.unit}` : 'Not identified';
+                $('objectName').textContent = d.name;
+
+                const badge = $('statusBadge');
+                $('salesDetails').style.display = $('ctaRow').style.display = 'none';
+                $('soldNote').style.display = 'none';
+                badge.style.display = 'none';
+                $('sampleTag').style.display = 'none';
+                $('copyLink').style.display = d.building ? '' : 'none';
+                if (rec) {
+                    badge.style.display = '';
+                    badge.textContent = STATUS[rec.status].label;
+                    badge.style.background = STATUS[rec.status].color;
+                    $('sampleTag').style.display = rec.sample ? 'inline-block' : 'none';
+                    $('salesDetails').style.display = '';
+                    $('priceDetail').textContent = rec.price ? money.format(rec.price) : 'On request';
+                    $('areaDetail').textContent = rec.areaSqft ? `${rec.areaSqft.toLocaleString()} sq ft (${Math.round(rec.areaSqft * 0.092903)} m²)` : '-';
+                    $('ppsDetail').textContent = rec.price && rec.areaSqft ? money.format(rec.price / rec.areaSqft) : '-';
+                    $('bedDetail').textContent = rec.bedrooms || '-';
+                    $('bathDetail').textContent = rec.bathrooms || '-';
+                    $('facingDetail').textContent = rec.facing || '-';
+                    $('noteWrap').style.display = rec.note ? '' : 'none';
+                    $('noteDetail').textContent = rec.note;
+                    if (rec.status === 'sold') {
+                        $('soldNote').style.display = 'block';
+                    } else {
+                        const msg = cfg.inquiryMessage
+                            ? cfg.inquiryMessage(rec, d)
+                            : `Hello, I'm interested in ${cfg.projectName} - ${labelOf(d)} (${unitId(d)}). Please share availability and payment details.`;
+                        const wa = $('waBtn'), mail = $('mailBtn');
+                        const waNum = String(cfg.whatsappNumber || '').replace(/\D/g, '');
+                        wa.style.display = waNum ? '' : 'none';
+                        mail.style.display = cfg.email ? '' : 'none';
+                        wa.href = `https://wa.me/${waNum}?text=${encodeURIComponent(msg)}`;
+                        mail.href = `mailto:${cfg.email}?subject=${encodeURIComponent(`${cfg.projectName} - ${labelOf(d)} inquiry`)}&body=${encodeURIComponent(msg)}`;
+                        $('ctaRow').style.display = waNum || cfg.email ? 'flex' : 'none';
+                    }
+                }
+                popupEl.style.display = 'block';
+                setHash(d.building ? unitId(d) : null);
+                if (focus) focusOn([mesh]);
+            }
+            $('copyLink').addEventListener('click', async () => {
+                const btn = $('copyLink');
+                try { await navigator.clipboard.writeText(location.href); btn.textContent = 'Link copied!'; }
+                catch (e) { btn.textContent = 'Copy the address bar link'; }
+                setTimeout(() => { btn.textContent = 'Copy link to this unit'; }, 1800);
+            });
+            $('close').addEventListener('click', () => setSelected(null));
+
+            /* ---------- Filters ---------- */
+            const nums = (a, b) => Number(a) - Number(b);
+            const fillSelect = (sel, values, first, word) => {
+                sel.innerHTML = '';
+                const o = document.createElement('option');
+                o.value = ''; o.textContent = first; sel.appendChild(o);
+                for (const v of values) {
+                    const op = document.createElement('option');
+                    op.value = v; op.textContent = `${word} ${v}`; sel.appendChild(op);
+                }
+            };
+            fillSelect(buildingSelect, [...new Set(selectable.map((m) => meta.get(m).building).filter(Boolean))].sort(nums), 'All buildings', 'Building');
+            fillSelect(floorSelect, [...new Set(selectable.map((m) => meta.get(m).floor).filter(Boolean))].sort(nums), 'All floors', 'Floor');
+            buildingSelect.disabled = floorSelect.disabled = false;
+
+            function applyFilters() {
+                const b = buildingSelect.value, f = floorSelect.value;
+                selected = null; hovered = null; syncGlow(); setHash(null);
+                popupEl.style.display = 'none'; tooltipEl.style.display = 'none';
+                for (const mesh of meshes) {
+                    const d = meta.get(mesh);
+                    if (d.isSite || !d.building) { mesh.visible = true; continue; }
+                    mesh.visible = (!b || d.building === b) && (!f || d.floor === f);
+                }
+                renderer.shadowMap.needsUpdate = true;
+                applySalesFilters();
+                requestRender();
+            }
+            const onFilterChange = () => {
+                applyFilters();
+                const v = selectable.filter((m) => m.visible);
+                if (v.length) focusOn(v);
+            };
+            buildingSelect.addEventListener('change', onFilterChange);
+            floorSelect.addEventListener('change', onFilterChange);
+
+            /* ---------- Search ---------- */
+            searchInput.addEventListener('input', () => {
+                const q = searchInput.value.trim().toLowerCase();
+                resultsEl.innerHTML = '';
+                if (!q) { resultsEl.style.display = 'none'; return; }
+                const found = selectable.filter((m) => {
+                    const d = meta.get(m);
+                    return [d.name, d.building && `building ${d.building}`, d.floor && `floor ${d.floor}`, d.unit && `unit ${d.unit}`]
+                        .join(' ').toLowerCase().includes(q);
+                }).slice(0, 15);
+                if (!found.length) {
+                    const e = document.createElement('div');
+                    e.className = 'result'; e.textContent = 'No matching model part';
+                    resultsEl.appendChild(e);
+                }
+                for (const mesh of found) {
+                    const d = meta.get(mesh);
+                    const btn = document.createElement('button');
+                    btn.className = 'result';
+                    btn.textContent = shortLabel(d);
+                    btn.addEventListener('click', () => {
+                        buildingSelect.value = d.building;
+                        floorSelect.value = d.floor;
+                        applyFilters();
+                        mesh.visible = true;
+                        setSelected(mesh);
+                        searchInput.value = btn.textContent;
+                        resultsEl.style.display = 'none';
+                    });
+                    resultsEl.appendChild(btn);
+                }
+                resultsEl.style.display = 'block';
+            });
+            document.addEventListener('pointerdown', (e) => { if (!e.target.closest('.search')) resultsEl.style.display = 'none'; });
+
+            /* ---------- Toolbar ---------- */
+            const zoomBy = (factor) => {
+                const off = camera.position.clone().sub(controls.target);
+                const len = THREE.MathUtils.clamp(off.length() * factor, controls.minDistance || 0.5, controls.maxDistance);
+                camera.position.copy(controls.target).addScaledVector(off.normalize(), len);
+                controls.update();
+                requestRender();
+            };
+            $('zoomIn').addEventListener('click', () => zoomBy(0.85));
+            $('zoomOut').addEventListener('click', () => zoomBy(1 / 0.85));
+            $('reset').addEventListener('click', () => {
+                buildingSelect.value = ''; floorSelect.value = '';
+                searchInput.value = ''; resultsEl.style.display = 'none';
+                resetSalesFilters(false);
+                resetSun();
+                applyFilters();
+                camera.fov = DEFAULT_FOV; camera.updateProjectionMatrix();
+                cameraSelect.value = 'default';
+                flyTo(defaultPos, defaultTarget);
+            });
+
+            /* ---------- Sales filters ---------- */
+            const sf = { status: '', beds: '', maxPrice: Infinity, minArea: 0 };
+            const statusFilter = $('statusFilter'), bedFilter = $('bedFilter');
+            const priceFilter = $('priceFilter'), areaFilter = $('areaFilter');
+            const prices = [...uniqueUnits.values()].map((u) => u.price).filter(Boolean);
+            const areas = [...uniqueUnits.values()].map((u) => u.areaSqft).filter(Boolean);
+            const pMin = Math.min(...prices) || 0, pMax = Math.max(...prices) || 1;
+            const aMin = Math.min(...areas) || 0, aMax = Math.max(...areas) || 1;
+
+            const filtersActive = () => !!(sf.status || sf.beds || sf.maxPrice !== Infinity || sf.minArea > 0);
+            const unitMatches = (u) =>
+                (!sf.status || u.status === sf.status) &&
+                (!sf.beds || (sf.beds === '4' ? u.bedrooms >= 4 : u.bedrooms === Number(sf.beds))) &&
+                (sf.maxPrice === Infinity || u.price <= sf.maxPrice) &&
+                u.areaSqft >= sf.minArea;
+
+            function applySalesFilters() {
+                notMatching.clear();
+                const match = new Set(), shown = new Set();
+                for (const [m, u] of unitOf) {
+                    if (!m.visible) continue;
+                    const k = keyOf(meta.get(m));
+                    shown.add(k);
+                    if (unitMatches(u)) match.add(k); else notMatching.add(m);
+                }
+                const active = filtersActive();
+                $('matchCount').textContent = active ? `${match.size} of ${shown.size} units` : '';
+                tintToggle.checked = active;
+                $('legend').style.display = active && unitOf.size ? 'flex' : 'none';
+                $('panelToggle').classList.toggle('active', active);
+                unitOf.forEach((_, m) => paint(m));
+                requestRender();
+            }
+            function resetSalesFilters(apply = true) {
+                sf.status = ''; sf.beds = ''; sf.maxPrice = Infinity; sf.minArea = 0;
+                statusFilter.value = ''; bedFilter.value = '';
+                priceFilter.value = 100; areaFilter.value = 0;
+                $('priceLabel').textContent = $('areaLabel').textContent = 'Any';
+                if (apply) applySalesFilters();
+            }
+            statusFilter.addEventListener('change', () => { sf.status = statusFilter.value; applySalesFilters(); });
+            bedFilter.addEventListener('change', () => { sf.beds = bedFilter.value; applySalesFilters(); });
+            priceFilter.addEventListener('input', () => {
+                const v = Number(priceFilter.value);
+                sf.maxPrice = v >= 100 ? Infinity : pMin + ((pMax - pMin) * v) / 100;
+                $('priceLabel').textContent = v >= 100 ? 'Any' : money.format(Math.round(sf.maxPrice / 10000) * 10000);
+                applySalesFilters();
+            });
+            areaFilter.addEventListener('input', () => {
+                const v = Number(areaFilter.value);
+                sf.minArea = v <= 0 ? 0 : aMin + ((aMax - aMin) * v) / 100;
+                $('areaLabel').textContent = v <= 0 ? 'Any' : `${Math.round(sf.minArea / 10) * 10} sq ft`;
+                applySalesFilters();
+            });
+
+            if (unitOf.size) {
+                const counts = { available: 0, reserved: 0, sold: 0 };
+                uniqueUnits.forEach((u) => counts[u.status]++);
+                $('cntAvailable').textContent = counts.available;
+                $('cntReserved').textContent = counts.reserved;
+                $('cntSold').textContent = counts.sold;
+                unitOf.forEach((_, m) => paint(m));
+            } else {
+                $('salesSec').style.display = 'none';
+            }
+
+            /* ---------- Sun & shadows (disabled in light mode) ---------- */
+            const sunSlider = $('sunSlider'), sunDate = $('sunDate'), sunLabel = $('sunLabel');
+            const defaultSun = {
+                pos: dirLight.position.clone(), intensity: dirLight.intensity,
+                color: dirLight.color.clone(), env: scene.environmentIntensity
+            };
+            function applySun() {
+                if (LIGHT_MODE) return;
+                const doy = sunDate.value === 'today'
+                    ? Math.floor((Date.now() - new Date(new Date().getFullYear(), 0, 0)) / 864e5)
+                    : Number(sunDate.value);
+                const [rise, set] = sunriseSunset(cfg.latitude, doy);
+                const hour = rise + 0.25 + (set - rise - 0.5) * (Number(sunSlider.value) / 100);
+                const { el, az } = solarPosition(cfg.latitude, doy, hour);
+                const e = Math.max(el, 2 * RAD);
+                const dir = new THREE.Vector3(Math.sin(az) * Math.cos(e), Math.sin(e), -Math.cos(az) * Math.cos(e));
+                dir.applyAxisAngle(new THREE.Vector3(0, 1, 0), (cfg.northOffsetDeg || 0) * RAD);
+                dirLight.position.copy(shadowSphere.center).addScaledVector(dir, sr * 2);
+                const k = THREE.MathUtils.smoothstep(e / RAD, 2, 45);
+                dirLight.intensity = 0.5 + 1.5 * k;
+                dirLight.color.setRGB(1, 0.72 + 0.28 * k, 0.5 + 0.5 * k);
+                scene.environmentIntensity = 0.55 + 0.45 * k;
+                sunLabel.textContent = `${fmtHour(hour)} · ${sunDate.selectedOptions[0].textContent.replace(/ \(.*\)/, '')}`;
+                renderer.shadowMap.needsUpdate = true;
+                requestRender();
+            }
+            function resetSun() {
+                dirLight.position.copy(defaultSun.pos);
+                dirLight.intensity = defaultSun.intensity;
+                dirLight.color.copy(defaultSun.color);
+                scene.environmentIntensity = defaultSun.env;
+                sunLabel.textContent = 'Default lighting';
+                renderer.shadowMap.needsUpdate = true;
+                requestRender();
+            }
+            if (LIGHT_MODE) {
+                $('sunSec').style.display = 'none';
+            } else {
+                sunSlider.addEventListener('input', applySun);
+                sunDate.addEventListener('change', applySun);
+                $('sunReset').addEventListener('click', resetSun);
+            }
+
+            /* ---------- Deep link ---------- */
+            function openFromHash() {
+                const m = /unit=([^&]+)/.exec(location.hash);
+                if (!m) return;
+                const id = decodeURIComponent(m[1]);
+                const mesh = selectable.find((x) => unitId(meta.get(x)) === id);
+                if (!mesh) return;
+                buildingSelect.value = ''; floorSelect.value = '';
+                resetSalesFilters(false);
+                applyFilters();
+                setSelected(mesh);
+            }
+            window.addEventListener('hashchange', openFromHash);
+
+            /* ---------- Picking ---------- */
+            const raycaster = new THREE.Raycaster();
+            const ndc = new THREE.Vector2();
+            const dom = renderer.domElement;
+            function pick(clientX, clientY) {
+                const r = dom.getBoundingClientRect();
+                ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+                raycaster.setFromCamera(ndc, camera);
+                raycaster.far = camera.far;
+                const hits = raycaster.intersectObjects(selectable.filter((m) => m.visible), false);
+                return hits.length ? hits[0].object : null;
+            }
+
+            let downPos = null, lastHover = 0;
+            dom.addEventListener('pointerdown', (e) => { downPos = { x: e.clientX, y: e.clientY }; });
+            dom.addEventListener('pointerup', (e) => {
+                if (!downPos) return;
+                const dragged = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 5;
+                downPos = null;
+                if (dragged) return;
+                const m = pick(e.clientX, e.clientY);
+                if (m) setSelected(m);
+            });
+            dom.addEventListener('pointerleave', () => {
+                tooltipEl.style.display = 'none';
+                if (hovered) { hovered = null; syncGlow(); }
+            });
+            dom.addEventListener('pointermove', (e) => {
+                if (e.buttons) {
+                    if (hovered) { hovered = null; syncGlow(); }
+                    tooltipEl.style.display = 'none';
+                    return;
+                }
+                const now = performance.now();
+                if (now - lastHover < 60) return;
+                lastHover = now;
+                const m = pick(e.clientX, e.clientY);
+                if (m !== hovered) { hovered = m; syncGlow(); }
+                if (!m) { tooltipEl.style.display = 'none'; dom.style.cursor = 'grab'; return; }
+                const rec = unitOf.get(m);
+                tooltipEl.textContent = shortLabel(meta.get(m)) +
+                    (rec ? ` · ${STATUS[rec.status].label}${rec.price && rec.status !== 'sold' ? ' · ' + money.format(rec.price) : ''}` : '');
+                tooltipEl.style.display = 'block';
+                tooltipEl.style.left = Math.max(4, Math.min(e.clientX + 14, innerWidth - 245)) + 'px';
+                tooltipEl.style.top = Math.max(4, Math.min(e.clientY + 14, innerHeight - 45)) + 'px';
+                dom.style.cursor = 'pointer';
+            });
+
+            /* ---------- Saved cameras ---------- */
+            const glbCameras = [];
+            model.traverse((n) => { if (n.isCamera) glbCameras.push(n); });
+            const savedCameras = glbCameras.length ? glbCameras : (gltf.cameras || []);
+            savedCameras.forEach((cam, idx) => {
+                const opt = document.createElement('option');
+                opt.value = idx;
+                opt.textContent = cam.name || `Camera ${idx + 1}`;
+                cameraSelect.appendChild(opt);
+            });
+            cameraSelect.disabled = false;
+
+            cameraSelect.addEventListener('change', (e) => {
+                tween = null;
+                if (e.target.value === 'default') {
+                    camera.fov = DEFAULT_FOV;
+                    camera.updateProjectionMatrix();
+                    flyTo(defaultPos, defaultTarget);
+                    return;
+                }
+                const cam = savedCameras[Number(e.target.value)];
+                if (!cam) return;
+                cam.updateWorldMatrix(true, false);
+                const worldPos = new THREE.Vector3();
+                const worldDir = new THREE.Vector3();
+                cam.getWorldPosition(worldPos);
+                cam.getWorldDirection(worldDir);
+                if (cam.isPerspectiveCamera) {
+                    camera.fov = cam.fov;
+                    camera.updateProjectionMatrix();
+                }
+                let t = center.clone().sub(worldPos).dot(worldDir);
+                if (t < 5) t = 20;
+                camera.position.copy(worldPos);
+                controls.target.copy(worldPos).addScaledVector(worldDir, t);
+                controls.update();
+                requestRender();
+            });
+
+            /* ---------- First paint + optional siding cleanup ---------- */
+            loadingEl.textContent = 'Uploading textures to GPU...';
+            await nextFrame();
+
+            const records = [];
+            let cleanMode = true;
+
+            onFirstRender = async () => {
+                marks.visible = secs();
+                loadingEl.style.display = 'none';
+                openFromHash();
+
+                if (SKIP_SIDING_CLEANUP) {
+                    statusEl.textContent = `Model visible after ${marks.visible} (Light mode – software rendering)`;
+                    toggleBtn.disabled = true;
+                    toggleBtn.textContent = 'Siding cleanup skipped (light mode)';
+                    console.log('[viewer timings]', JSON.stringify(marks));
+                    return;
+                }
+
+                statusEl.textContent = `Model visible after ${marks.visible}. Cleaning siding...`;
+
+                const sidingMat = createCleanDarkSidingMaterial(maxAnisotropy);
+                const pixelCache = new Map();
+                let total = 0;
+                let sliceStart = performance.now();
+
+                for (let i = 0; i < buildingMeshes.length; i++) {
+                    const node = buildingMeshes[i];
+                    const origMat = node.material;
+                    if (Array.isArray(origMat) || !origMat || !origMat.map) continue;
+
+                    if (!pixelCache.has(origMat.map.uuid)) {
+                        pixelCache.set(origMat.map.uuid, extractTexturePixels(origMat.map));
+                    }
+                    const texData = pixelCache.get(origMat.map.uuid);
+                    if (!texData) continue;
+
+                    const built = buildCleanGeometry(node, texData);
+                    if (built) {
+                        const sMat = sidingMat.clone();
+                        sMat.side = origMat.side;
+                        const cleanMats = built.hasOriginal ? [origMat, sMat] : [sMat];
+                        records.push({ mesh: node, origGeom: node.geometry, origMat, cleanGeom: built.geom, cleanMats });
+                        node.geometry = built.geom;
+                        node.material = cleanMats;
+                        if (node.userData.glowMats) {
+                            node.userData.glowMats.push(sMat);
+                            paint(node);
+                        }
+                        total += built.darkCount;
+                        requestRender();
+                    }
+
+                    if (performance.now() - sliceStart > 24) {
+                        statusEl.textContent = `Model visible after ${marks.visible}. Cleaning siding ${i + 1}/${buildingMeshes.length}...`;
+                        await yieldToMain();
+                        sliceStart = performance.now();
+                    }
+                }
+
+                marks.cleaned = secs();
+                pixelCache.clear();
+                toggleBtn.disabled = false;
+                renderer.shadowMap.needsUpdate = true;
+                requestRender();
+                statusEl.textContent =
+                    `Visible after ${marks.visible}, siding cleaned at ${marks.cleaned} ` +
+                    `(${total.toLocaleString()} triangles) - ${selectable.length} parts, ${savedCameras.length} cameras`;
+                console.log('[viewer timings]', JSON.stringify(marks));
+            };
+            requestRender();
+
+            toggleBtn.addEventListener('click', () => {
+                if (SKIP_SIDING_CLEANUP) return;
+                cleanMode = !cleanMode;
+                for (const { mesh, origGeom, origMat, cleanGeom, cleanMats } of records) {
+                    mesh.geometry = cleanMode ? cleanGeom : origGeom;
+                    mesh.material = cleanMode ? cleanMats : origMat;
+                }
+                toggleBtn.textContent = `Clean Siding Material: ${cleanMode ? 'ON' : 'OFF'}`;
+                renderer.shadowMap.needsUpdate = true;
+                requestRender();
+            });
+        })().catch(showError);
+    </script>
+</body>
+</html>
