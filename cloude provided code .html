@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D GLB Viewer - Building Rebuild</title>
+    <style>
+        html, body { margin: 0; height: 100%; overflow: hidden; background: #1a1a1a;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+        #canvas-container { width: 100vw; height: 100vh; display: block; }
+        #ui-overlay {
+            position: absolute; top: 16px; left: 16px; width: 270px; box-sizing: border-box;
+            background: rgba(18, 20, 24, 0.88); color: #f3f4f6; padding: 14px 16px;
+            border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.12);
+            backdrop-filter: blur(6px); font-size: 13px;
+        }
+        #ui-overlay h1 { margin: 0 0 4px; font-size: 15px; font-weight: 600; }
+        #ui-overlay p { margin: 0 0 10px; font-size: 12px; color: #9ca3af; }
+        label { display: block; font-size: 11px; color: #d1d5db; margin-bottom: 4px; }
+        select, button {
+            width: 100%; background: #272a30; color: #fff; border: 1px solid #3f444e;
+            border-radius: 5px; padding: 6px 8px; font-size: 12px; cursor: pointer; margin-bottom: 8px;
+        }
+        button { background: #2563eb; border-color: #3b82f6; font-weight: 500; margin-bottom: 4px; }
+        button:hover:not(:disabled) { background: #1d4ed8; }
+        button:disabled, select:disabled { opacity: 0.5; cursor: default; }
+        #status-text { font-size: 11px; color: #93c5fd; line-height: 1.4; }
+        #loading {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            color: #fff; background: rgba(0, 0, 0, 0.8); padding: 16px 24px;
+            border-radius: 8px; font-size: 14px; text-align: center; max-width: 340px;
+        }
+        #loading.error { background: rgba(127, 29, 29, 0.92); }
+    </style>
+
+    <!-- Start the GLB download immediately, in parallel with the three.js module graph. -->
+    <script>
+        window.__glbProgress = null;
+        window.__glb = (async () => {
+            const res = await fetch('./assets/models/Building_Rebuild.glb');
+            if (!res.ok) throw new Error('HTTP ' + res.status + ' while loading the GLB');
+            const total = Number(res.headers.get('content-length')) || 0;
+            const reader = res.body.getReader();
+            const chunks = [];
+            let got = 0;
+            for (;;) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                chunks.push(value);
+                got += value.length;
+                if (window.__glbProgress) window.__glbProgress(got, total);
+            }
+            const out = new Uint8Array(got);
+            let o = 0;
+            for (const c of chunks) { out.set(c, o); o += c.length; }
+            return out.buffer;
+        })();
+        window.__glb.catch(() => {}); // the module reports the error
+    </script>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.169.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.169.0/examples/jsm/"
+            }
+        }
+    </script>
+    <!-- Fetch the module graph in parallel instead of as a waterfall. -->
+    <link rel="modulepreload" href="https://unpkg.com/three@0.169.0/build/three.module.js">
+    <link rel="modulepreload" href="https://unpkg.com/three@0.169.0/examples/jsm/controls/OrbitControls.js">
+    <link rel="modulepreload" href="https://unpkg.com/three@0.169.0/examples/jsm/loaders/GLTFLoader.js">
+    <link rel="modulepreload" href="https://unpkg.com/three@0.169.0/examples/jsm/utils/BufferGeometryUtils.js">
+    <link rel="modulepreload" href="https://unpkg.com/three@0.169.0/examples/jsm/loaders/DRACOLoader.js">
+    <link rel="modulepreload" href="https://unpkg.com/three@0.169.0/examples/jsm/libs/meshopt_decoder.module.js">
+    <link rel="modulepreload" href="https://unpkg.com/three@0.169.0/examples/jsm/environments/RoomEnvironment.js">
+</head>
+<body>
+
+    <div id="ui-overlay">
+        <h1>Building_Rebuild.glb</h1>
+        <p>Left-click: Rotate &bull; Right-click: Pan &bull; Scroll: Zoom</p>
+
+        <label for="camera-select">Saved GLB Camera Views:</label>
+        <select id="camera-select" disabled>
+            <option value="default">Default Overview</option>
+        </select>
+
+        <button id="toggle-fix-btn" disabled>Clean Siding Material: ON</button>
+        <div id="status-text">Loading model...</div>
+    </div>
+
+    <div id="loading">Loading 3D Model...</div>
+    <div id="canvas-container"></div>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+        import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+        import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+        import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+        const MODEL_DIR = './assets/models/';
+
+        // Dark vertical wall panel detection
+        const MAX_ABS_NORMAL_Y = 0.22;
+        const MIN_WORLD_AREA = 0.035;
+        const MAX_LUMA = 0.24;
+        const MAX_SATURATION = 0.07;
+        const UV_WORLD_SCALE = 0.36;
+
+        // Atlas pixels are only used to classify triangles, so a 2048px copy is plenty
+        // and 4-16x cheaper to read than the full-size atlas.
+        const SAMPLE_TEXTURE_SIZE = 2048;
+
+        const DEFAULT_FOV = 45;
+        const SHADOW_MAP_SIZE = 4096;
+
+        // Stacking order of the coplanar ground layers (higher = drawn on top).
+        const SITE_LAYER_ORDER = [
+            [/Site_Grass/i, 0],
+            [/Site_Road/i, 1],
+            [/Site_Paving/i, 2],
+            [/Site_Sidewalk/i, 2],
+            [/Site_Curb/i, 3]
+        ];
+
+        const loadingEl = document.getElementById('loading');
+        const statusEl = document.getElementById('status-text');
+        const cameraSelect = document.getElementById('camera-select');
+        const toggleBtn = document.getElementById('toggle-fix-btn');
+
+        const secs = () => (performance.now() / 1000).toFixed(1) + 's';
+        const marks = {};
+
+        window.__glbProgress = (got, total) => {
+            const mb = (got / 1048576).toFixed(1);
+            loadingEl.textContent = total
+                ? `Downloading model... ${mb} / ${(total / 1048576).toFixed(1)} MB`
+                : `Downloading model... ${mb} MB`;
+        };
+
+        /* ---------- Renderer / scene ---------- */
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x22252a);
+
+        const camera = new THREE.PerspectiveCamera(DEFAULT_FOV, window.innerWidth / window.innerHeight, 0.1, 2000);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.05;
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        // The scene is static, so the shadow map is rendered once (and again only when
+        // something changes) instead of on every frame.
+        renderer.shadowMap.autoUpdate = false;
+        container.appendChild(renderer.domElement);
+
+        const pmremGenerator = new THREE.PMREMGenerator(renderer);
+        scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+
+        const dirLight = new THREE.DirectionalLight(0xffffff, 1.65);
+        dirLight.position.set(40, 65, 45);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.set(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
+        scene.add(dirLight);
+        scene.add(dirLight.target);
+
+        const fillLight = new THREE.DirectionalLight(0xe0ecff, 0.5);
+        fillLight.position.set(-40, 30, -35);
+        scene.add(fillLight);
+
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+
+        /* ---------- Render on demand ---------- */
+        let needsRender = true;
+        let onFirstRender = null;
+        const requestRender = () => { needsRender = true; };
+        controls.addEventListener('change', requestRender);
+
+        const sceneCenter = new THREE.Vector3();
+        let sceneRadius = 100;
+
+        // Tight near/far planes every frame: the single biggest fix for z-fighting
+        // between the coplanar grass / road / sidewalk layers.
+        function updateClipPlanes() {
+            const d = camera.position.distanceTo(sceneCenter);
+            const far = d + sceneRadius;
+            const near = Math.max(far / 2000, 0.05);
+            if (Math.abs(camera.far - far) > 1e-3 || Math.abs(camera.near - near) > 1e-5) {
+                camera.far = far;
+                camera.near = near;
+                camera.updateProjectionMatrix();
+            }
+        }
+
+        function frame() {
+            requestAnimationFrame(frame);
+            const moved = controls.update();
+            if (!needsRender && !moved) return;
+            needsRender = false;
+            updateClipPlanes();
+            renderer.render(scene, camera);
+            if (onFirstRender) {
+                const cb = onFirstRender;
+                onFirstRender = null;
+                cb();
+            }
+        }
+        frame();
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            requestRender();
+        });
+
+        /* ---------- Procedural siding material ---------- */
+        function createCleanDarkSidingMaterial(maxAnisotropy) {
+            const size = 512;
+            const colorCanvas = document.createElement('canvas');
+            colorCanvas.width = colorCanvas.height = size;
+            const ctx = colorCanvas.getContext('2d');
+
+            const bumpCanvas = document.createElement('canvas');
+            bumpCanvas.width = bumpCanvas.height = size;
+            const bCtx = bumpCanvas.getContext('2d');
+
+            ctx.fillStyle = '#363534';
+            ctx.fillRect(0, 0, size, size);
+            bCtx.fillStyle = '#d4d4d4';
+            bCtx.fillRect(0, 0, size, size);
+
+            const slats = 12;
+            const step = size / slats;
+            for (let i = 0; i < slats; i++) {
+                const x = i * step;
+
+                ctx.fillStyle = i % 2 === 0 ? '#383736' : '#343332';
+                ctx.fillRect(x + 3, 0, step - 4, size);
+                ctx.fillStyle = '#1c1c1b';              // groove
+                ctx.fillRect(x, 0, 3, size);
+                ctx.fillStyle = '#464543';              // edge highlight
+                ctx.fillRect(x + 3, 0, 1.5, size);
+
+                bCtx.fillStyle = '#242424';
+                bCtx.fillRect(x, 0, 3, size);
+                bCtx.fillStyle = '#f0f0f0';
+                bCtx.fillRect(x + 3, 0, 1.5, size);
+            }
+
+            const map = new THREE.CanvasTexture(colorCanvas);
+            map.colorSpace = THREE.SRGBColorSpace;
+            map.wrapS = map.wrapT = THREE.RepeatWrapping;
+            map.anisotropy = maxAnisotropy;
+
+            const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+            bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+            bumpMap.anisotropy = maxAnisotropy;
+
+            // Intentionally NO aoMap: aoMap reads uv channel 0 and would tile the ORM atlas.
+            return new THREE.MeshStandardMaterial({
+                map,
+                bumpMap,
+                bumpScale: 0.018,
+                roughness: 0.76,
+                metalness: 0.05
+            });
+        }
+
+        /* ---------- Atlas sampling (downscaled copy) ---------- */
+        function extractTexturePixels(texture) {
+            const img = texture && texture.image;
+            if (!img) return null;
+            const w = img.width || img.naturalWidth || img.videoWidth;
+            const h = img.height || img.naturalHeight || img.videoHeight;
+            if (!w || !h) return null;
+
+            const scale = Math.min(1, SAMPLE_TEXTURE_SIZE / Math.max(w, h));
+            const tw = Math.max(1, Math.round(w * scale));
+            const th = Math.max(1, Math.round(h * scale));
+
+            // Halve step by step so the result is a proper box average, not a skipped sample.
+            let src = img, sw = w, sh = h;
+            while (sw > tw * 2 || sh > th * 2) {
+                const nw = Math.max(tw, Math.ceil(sw / 2));
+                const nh = Math.max(th, Math.ceil(sh / 2));
+                const c = document.createElement('canvas');
+                c.width = nw; c.height = nh;
+                const cx = c.getContext('2d');
+                cx.imageSmoothingQuality = 'high';
+                cx.drawImage(src, 0, 0, nw, nh);
+                src = c; sw = nw; sh = nh;
+            }
+            const c = document.createElement('canvas');
+            c.width = tw; c.height = th;
+            const ctx = c.getContext('2d', { willReadFrequently: true });
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(src, 0, 0, tw, th);
+            return {
+                data: ctx.getImageData(0, 0, tw, th).data,
+                width: tw,
+                height: th,
+                flipY: !!texture.flipY
+            };
+        }
+
+        const sample = { luma: 0, sat: 0 };
+        // Averages luma over 4 points of the triangle (centroid + edge midpoints), max saturation.
+        // Allocation-free: this runs for every candidate triangle.
+        function sampleTriangle(td, u0, v0, u1, v1, u2, v2) {
+            const { data, width, height, flipY } = td;
+            let lumaSum = 0, maxSat = 0;
+            for (let k = 0; k < 4; k++) {
+                let u, v;
+                if (k === 0) { u = (u0 + u1 + u2) / 3; v = (v0 + v1 + v2) / 3; }
+                else if (k === 1) { u = (u0 + u1) * 0.5; v = (v0 + v1) * 0.5; }
+                else if (k === 2) { u = (u1 + u2) * 0.5; v = (v1 + v2) * 0.5; }
+                else { u = (u2 + u0) * 0.5; v = (v2 + v0) * 0.5; }
+
+                u -= Math.floor(u);
+                v -= Math.floor(v);
+                if (flipY) v = 1 - v;
+                const px = Math.min(width - 1, (u * width) | 0);
+                const py = Math.min(height - 1, (v * height) | 0);
+                const i = (py * width + px) * 4;
+                const r = data[i] / 255, g = data[i + 1] / 255, b = data[i + 2] / 255;
+                lumaSum += 0.2126 * r + 0.7152 * g + 0.0722 * b;
+                const sat = Math.max(r, g, b) - Math.min(r, g, b);
+                if (sat > maxSat) maxSat = sat;
+            }
+            sample.luma = lumaSum / 4;
+            sample.sat = maxSat;
+        }
+
+        /* ---------- Geometry helpers ---------- */
+        // Plain Float32 copy of any attribute (handles quantized / interleaved data).
+        function readFloats(attr) {
+            if (!attr.isInterleavedBufferAttribute && attr.array instanceof Float32Array) return attr.array;
+            const n = attr.count, s = attr.itemSize;
+            const out = new Float32Array(n * s);
+            for (let i = 0; i < n; i++) {
+                out[i * s] = attr.getX(i);
+                if (s > 1) out[i * s + 1] = attr.getY(i);
+                if (s > 2) out[i * s + 2] = attr.getZ(i);
+                if (s > 3) out[i * s + 3] = attr.getW(i);
+            }
+            return out;
+        }
+
+        // Original attribute followed by copies of the vertices listed in srcVerts.
+        // Keeps the original data type (e.g. quantized int16) unless it is interleaved.
+        function extendAttribute(attr, srcVerts) {
+            const s = attr.itemSize, n = attr.count, m = srcVerts.length;
+            let Ctor, base, normalized;
+            if (attr.isInterleavedBufferAttribute) {
+                Ctor = Float32Array; base = readFloats(attr); normalized = false;
+            } else {
+                Ctor = attr.array.constructor; base = attr.array; normalized = attr.normalized;
+            }
+            const out = new Ctor((n + m) * s);
+            out.set(base.subarray(0, n * s));
+            for (let k = 0; k < m; k++) {
+                const from = srcVerts[k] * s, to = (n + k) * s;
+                for (let c = 0; c < s; c++) out[to + c] = base[from + c];
+            }
+            return new THREE.BufferAttribute(out, s, normalized);
+        }
+
+        /*
+         * Builds a copy of the mesh geometry where dark vertical wall triangles live in
+         * their own material group with clean world-space UVs. The geometry stays INDEXED:
+         * only the vertices of matched triangles are duplicated (so they can carry their own
+         * UVs); everything else is shared with the original, so memory and GPU cost stay low.
+         */
+        function buildCleanGeometry(node, texData) {
+            const src = node.geometry;
+            const posA = src.attributes.position, uvA = src.attributes.uv;
+            if (!posA || !uvA) return null;
+            if (src.morphAttributes && Object.keys(src.morphAttributes).length) return null;
+
+            const vCount = posA.count;
+            const srcIndex = src.index ? src.index.array : null;
+            const triCount = Math.floor((srcIndex ? src.index.count : vCount) / 3);
+
+            const pos = readFloats(posA);
+            const uv = readFloats(uvA);
+
+            // World-space positions, computed once per vertex
+            const me = node.matrixWorld.elements;
+            const wp = new Float32Array(vCount * 3);
+            for (let i = 0; i < vCount; i++) {
+                const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2];
+                wp[i * 3]     = me[0] * x + me[4] * y + me[8]  * z + me[12];
+                wp[i * 3 + 1] = me[1] * x + me[5] * y + me[9]  * z + me[13];
+                wp[i * 3 + 2] = me[2] * x + me[6] * y + me[10] * z + me[14];
+            }
+
+            const darkTris = [];
+            const darkUV = [];
+            const triVerts = new Uint32Array(3);
+
+            for (let t = 0; t < triCount; t++) {
+                const a = srcIndex ? srcIndex[t * 3]     : t * 3;
+                const b = srcIndex ? srcIndex[t * 3 + 1] : t * 3 + 1;
+                const c = srcIndex ? srcIndex[t * 3 + 2] : t * 3 + 2;
+
+                const ax = wp[a * 3], ay = wp[a * 3 + 1], az = wp[a * 3 + 2];
+                const e1x = wp[b * 3] - ax, e1y = wp[b * 3 + 1] - ay, e1z = wp[b * 3 + 2] - az;
+                const e2x = wp[c * 3] - ax, e2y = wp[c * 3 + 1] - ay, e2z = wp[c * 3 + 2] - az;
+                const nx = e1y * e2z - e1z * e2y;
+                const ny = e1z * e2x - e1x * e2z;
+                const nz = e1x * e2y - e1y * e2x;
+                const len = Math.sqrt(nx * nx + ny * ny + nz * nz);
+                if (len < 1e-12) continue;
+
+                // Cheap geometric tests first; the texture is only sampled for real candidates.
+                if (Math.abs(ny / len) >= MAX_ABS_NORMAL_Y) continue;
+                if (len * 0.5 <= MIN_WORLD_AREA) continue;
+
+                sampleTriangle(texData,
+                    uv[a * 2], uv[a * 2 + 1], uv[b * 2], uv[b * 2 + 1], uv[c * 2], uv[c * 2 + 1]);
+                if (!(sample.luma < MAX_LUMA && sample.sat < MAX_SATURATION)) continue;
+
+                // tangentU = normalize(cross(up, faceNormal)) = (nz, 0, -nx) / |.|
+                const tl = Math.sqrt(nx * nx + nz * nz);
+                if (tl < 1e-9) continue;
+                const tx = nz / tl, tz = -nx / tl;
+
+                darkTris.push(t);
+                triVerts[0] = a; triVerts[1] = b; triVerts[2] = c;
+                for (let k = 0; k < 3; k++) {
+                    const vi = triVerts[k];
+                    darkUV.push(
+                        (wp[vi * 3] * tx + wp[vi * 3 + 2] * tz) * UV_WORLD_SCALE,
+                        wp[vi * 3 + 1] * UV_WORLD_SCALE
+                    );
+                }
+            }
+
+            const darkCount = darkTris.length;
+            if (darkCount === 0) return null;
+
+            // Vertex source list for the duplicated wall vertices
+            const srcVerts = new Uint32Array(darkCount * 3);
+            for (let k = 0; k < darkCount; k++) {
+                const t = darkTris[k];
+                for (let j = 0; j < 3; j++) srcVerts[k * 3 + j] = srcIndex ? srcIndex[t * 3 + j] : t * 3 + j;
+            }
+
+            // Index buffer: untouched triangles first, wall triangles (new vertices) last
+            const isDark = new Uint8Array(triCount);
+            for (let k = 0; k < darkCount; k++) isDark[darkTris[k]] = 1;
+            const index = new Uint32Array(triCount * 3);
+            let w = 0;
+            for (let t = 0; t < triCount; t++) {
+                if (isDark[t]) continue;
+                for (let j = 0; j < 3; j++) index[w++] = srcIndex ? srcIndex[t * 3 + j] : t * 3 + j;
+            }
+            const origIndexCount = w;
+            for (let k = 0; k < darkCount * 3; k++) index[w++] = vCount + k;
+
+            const geom = new THREE.BufferGeometry();
+            for (const name of Object.keys(src.attributes)) {
+                if (name === 'uv') continue;
+                geom.setAttribute(name, extendAttribute(src.attributes[name], srcVerts));
+            }
+            const newUV = new Float32Array((vCount + darkCount * 3) * 2);
+            newUV.set(uv.subarray(0, vCount * 2));
+            newUV.set(darkUV, vCount * 2);
+            geom.setAttribute('uv', new THREE.BufferAttribute(newUV, 2));
+            geom.setIndex(new THREE.BufferAttribute(index, 1));
+
+            if (origIndexCount > 0) {
+                geom.addGroup(0, origIndexCount, 0);
+                geom.addGroup(origIndexCount, darkCount * 3, 1);
+            } else {
+                geom.addGroup(0, darkCount * 3, 0);
+            }
+            if (src.boundingSphere) geom.boundingSphere = src.boundingSphere.clone();
+            if (src.boundingBox) geom.boundingBox = src.boundingBox.clone();
+
+            return { geom, darkCount, hasOriginal: origIndexCount > 0 };
+        }
+
+        /* ---------- Mesh classification ---------- */
+        function tagsOf(node) {
+            const m = Array.isArray(node.material) ? node.material[0] : node.material;
+            return [node.name, node.parent && node.parent.name, m && m.name].filter(Boolean).join(' ');
+        }
+
+        function siteLayer(tag) {
+            for (const [re, order] of SITE_LAYER_ORDER) if (re.test(tag)) return order;
+            return 0;
+        }
+
+        /* ---------- Main ---------- */
+        function showError(err) {
+            console.error(err);
+            loadingEl.style.display = '';
+            loadingEl.classList.add('error');
+            loadingEl.textContent = `Could not load the model: ${err && err.message ? err.message : err}. ` +
+                `Serve this page over http(s) (e.g. "npx serve") and check ./assets/models/Building_Rebuild.glb.`;
+            statusEl.textContent = 'Load failed';
+        }
+
+        const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
+        const yieldToMain = () => new Promise((r) => setTimeout(r, 0));
+
+        (async () => {
+            const draco = new DRACOLoader();
+            draco.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/');
+            const loader = new GLTFLoader();
+            loader.setDRACOLoader(draco);
+            loader.setMeshoptDecoder(MeshoptDecoder);
+
+            let gltf;
+            try {
+                const buffer = await window.__glb;
+                marks.download = secs();
+                loadingEl.textContent = 'Decoding model and textures...';
+                await nextFrame();
+                gltf = await new Promise((res, rej) => loader.parse(buffer, MODEL_DIR, res, rej));
+                marks.parse = secs();
+            } catch (err) { showError(err); return; }
+
+            const model = gltf.scene;
+            const maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
+            model.updateMatrixWorld(true);
+
+            const buildingMeshes = [];
+            const buildingBox = new THREE.Box3();
+
+            model.traverse((node) => {
+                if (!node.isMesh) return;
+                const tag = tagsOf(node);
+                const isSite = /Site_/i.test(tag);
+                const isBuilding = !isSite && /Building_/i.test(tag);
+
+                // Flat ground layers never shadow anything; letting them cast shadows onto each
+                // other is what produces flickering acne on the grass/road/sidewalk.
+                node.castShadow = !isSite;
+                node.receiveShadow = true;
+
+                const mats = Array.isArray(node.material) ? node.material : [node.material];
+                for (const m of mats) {
+                    if (!m) continue;
+                    for (const key of Object.keys(m)) {
+                        const t = m[key];
+                        if (t && t.isTexture) t.anisotropy = maxAnisotropy;
+                    }
+                    if (isSite) {
+                        const order = siteLayer(tag);
+                        if (order > 0) {
+                            m.polygonOffset = true;
+                            m.polygonOffsetFactor = -order;
+                            m.polygonOffsetUnits = -order * 2;
+                        }
+                    }
+                }
+
+                if (isBuilding) {
+                    buildingMeshes.push(node);
+                    buildingBox.expandByObject(node);
+                }
+            });
+
+            scene.add(model);
+            scene.updateMatrixWorld(true);
+            // Nothing in the model moves: stop recomputing matrices every frame.
+            model.traverse((o) => { o.matrixAutoUpdate = false; });
+
+            /* Framing */
+            const box = new THREE.Box3().setFromObject(model);
+            const size = box.getSize(new THREE.Vector3());
+            const center = box.getCenter(new THREE.Vector3());
+            const sphere = box.getBoundingSphere(new THREE.Sphere());
+            sceneCenter.copy(center);
+            sceneRadius = sphere.radius;
+
+            const maxDim = Math.max(size.x, size.y, size.z);
+            const fov = camera.fov * (Math.PI / 180);
+            const dist = Math.abs(maxDim / 2 / Math.tan(fov / 2)) * 1.15;
+            const defaultPos = new THREE.Vector3(center.x - dist * 0.7, center.y + dist * 0.45, center.z + dist * 0.7);
+            const defaultTarget = center.clone();
+
+            camera.position.copy(defaultPos);
+            controls.target.copy(defaultTarget);
+            controls.maxDistance = sceneRadius * 10;
+            controls.update();
+
+            /* Sun: shadow frustum fitted to the BUILDINGS (not the whole site) => sharper shadows */
+            const shadowBox = buildingBox.isEmpty() ? box : buildingBox;
+            const shadowSphere = shadowBox.getBoundingSphere(new THREE.Sphere());
+            const sr = shadowSphere.radius * 1.15;
+            const sunDir = new THREE.Vector3(0.45, 0.75, 0.5).normalize();
+            dirLight.target.position.copy(shadowSphere.center);
+            dirLight.position.copy(shadowSphere.center).addScaledVector(sunDir, sr * 2);
+            const sc = dirLight.shadow.camera;
+            sc.left = -sr; sc.right = sr; sc.top = sr; sc.bottom = -sr;
+            sc.near = 0.1; sc.far = sr * 4;
+            sc.updateProjectionMatrix();
+            const texel = (2 * sr) / SHADOW_MAP_SIZE;
+            dirLight.shadow.normalBias = texel * 1.5;   // scale-aware: ~1.5 shadow texels
+            dirLight.shadow.bias = -0.0002;
+            dirLight.shadow.radius = 2;
+            fillLight.position.copy(center).addScaledVector(new THREE.Vector3(-0.6, 0.4, -0.5).normalize(), sceneRadius * 2);
+            renderer.shadowMap.needsUpdate = true;
+
+            /* Saved GLB cameras */
+            const glbCameras = [];
+            model.traverse((n) => { if (n.isCamera) glbCameras.push(n); });
+            const savedCameras = glbCameras.length ? glbCameras : (gltf.cameras || []);
+            savedCameras.forEach((cam, idx) => {
+                const opt = document.createElement('option');
+                opt.value = idx;
+                opt.textContent = cam.name || `Camera ${idx + 1}`;
+                cameraSelect.appendChild(opt);
+            });
+            cameraSelect.disabled = false;
+
+            cameraSelect.addEventListener('change', (e) => {
+                if (e.target.value === 'default') {
+                    camera.fov = DEFAULT_FOV;
+                    camera.updateProjectionMatrix();
+                    camera.position.copy(defaultPos);
+                    controls.target.copy(defaultTarget);
+                    controls.update();
+                    requestRender();
+                    return;
+                }
+                const cam = savedCameras[Number(e.target.value)];
+                if (!cam) return;
+
+                cam.updateWorldMatrix(true, false);
+                const worldPos = new THREE.Vector3();
+                const worldDir = new THREE.Vector3();
+                cam.getWorldPosition(worldPos);
+                cam.getWorldDirection(worldDir);
+
+                if (cam.isPerspectiveCamera) {
+                    camera.fov = cam.fov;
+                    camera.updateProjectionMatrix();
+                }
+
+                // Orbit pivot: point on the view ray closest to the model centre
+                let t = center.clone().sub(worldPos).dot(worldDir);
+                if (t < 5) t = 20;
+
+                camera.position.copy(worldPos);
+                controls.target.copy(worldPos).addScaledVector(worldDir, t);
+                controls.update();
+                requestRender();
+            });
+
+            /* First paint: show the model immediately, clean the siding afterwards */
+            loadingEl.textContent = 'Uploading textures to GPU...';
+            await nextFrame();
+
+            const records = [];
+            let cleanMode = true;
+
+            onFirstRender = async () => {
+                marks.visible = secs();
+                loadingEl.style.display = 'none';
+                statusEl.textContent = `Model visible after ${marks.visible}. Cleaning siding...`;
+
+                const sidingMat = createCleanDarkSidingMaterial(maxAnisotropy);
+                const sidingBySide = new Map();
+                const pixelCache = new Map();
+                let total = 0;
+                let sliceStart = performance.now();
+
+                for (let i = 0; i < buildingMeshes.length; i++) {
+                    const node = buildingMeshes[i];
+                    const origMat = node.material;
+                    if (Array.isArray(origMat) || !origMat || !origMat.map) continue;
+
+                    if (!pixelCache.has(origMat.map.uuid)) {
+                        pixelCache.set(origMat.map.uuid, extractTexturePixels(origMat.map));
+                    }
+                    const texData = pixelCache.get(origMat.map.uuid);
+                    if (!texData) continue;
+
+                    const built = buildCleanGeometry(node, texData);
+                    if (built) {
+                        let sMat = sidingBySide.get(origMat.side);
+                        if (!sMat) {
+                            sMat = sidingMat.clone();
+                            sMat.side = origMat.side;
+                            sidingBySide.set(origMat.side, sMat);
+                        }
+                        const cleanMats = built.hasOriginal ? [origMat, sMat] : [sMat];
+                        records.push({ mesh: node, origGeom: node.geometry, origMat, cleanGeom: built.geom, cleanMats });
+                        node.geometry = built.geom;
+                        node.material = cleanMats;
+                        total += built.darkCount;
+                        requestRender();
+                    }
+
+                    // Keep the page responsive while working through the meshes
+                    if (performance.now() - sliceStart > 24) {
+                        statusEl.textContent = `Model visible after ${marks.visible}. Cleaning siding ${i + 1}/${buildingMeshes.length}...`;
+                        await yieldToMain();
+                        sliceStart = performance.now();
+                    }
+                }
+
+                marks.cleaned = secs();
+                pixelCache.clear();
+                toggleBtn.disabled = false;
+                renderer.shadowMap.needsUpdate = true;
+                requestRender();
+                statusEl.textContent =
+                    `Visible after ${marks.visible}, siding cleaned at ${marks.cleaned} ` +
+                    `(${total.toLocaleString()} triangles) - ${savedCameras.length} saved cameras`;
+                console.log('[viewer timings]', JSON.stringify(marks));
+            };
+            requestRender();
+
+            toggleBtn.addEventListener('click', () => {
+                cleanMode = !cleanMode;
+                for (const { mesh, origGeom, origMat, cleanGeom, cleanMats } of records) {
+                    mesh.geometry = cleanMode ? cleanGeom : origGeom;
+                    mesh.material = cleanMode ? cleanMats : origMat;
+                }
+                toggleBtn.textContent = `Clean Siding Material: ${cleanMode ? 'ON' : 'OFF'}`;
+                renderer.shadowMap.needsUpdate = true;
+                requestRender();
+            });
+        })().catch(showError);
+    </script>
+</body>
+</html>
