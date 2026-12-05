@@ -67,6 +67,12 @@
             pmrem.dispose();
             environment.dispose();
 
+            // Add soft daylight without a shadow pass.
+            const daylight = new THREE.DirectionalLight(0xfff5e8, 0.65);
+            daylight.position.set(-4, 7, 5);
+            const fill = new THREE.HemisphereLight(0xe6efff, 0xc2b7a8, 0.35);
+            scene.add(daylight, fill);
+
             const controls = new OrbitControls(camera, renderer.domElement);
             controls.enableDamping = false;
             controls.maxPolarAngle = Math.PI / 2;
