@@ -1,76 +1,206 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <title>3D Building Viewer</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>3D GLB Viewer - Building Rebuild</title>
     <style>
-        * { box-sizing: border-box; }
-        html, body { margin: 0; height: 100%; overflow: hidden; background: #22252a; color: #f3f4f6; font: 13px system-ui, sans-serif; }
-        #viewer { position: fixed; inset: 0; }
-        canvas { display: block; width: 100%; height: 100%; touch-action: none; }
-
-        #ui-overlay, #popup, #legend, .toolbar { position: absolute; z-index: 10; background: #15171b; border: 1px solid #3f444e; border-radius: 8px; }
-        #ui-overlay { top: 16px; left: 16px; width: 270px; max-height: calc(100% - 32px); overflow-y: auto; padding: 14px 16px; }
-        h1 { margin: 0 0 4px; font-size: 15px; }
+        html, body { margin: 0; height: 100%; overflow: hidden; background: #1a1a1a;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+        #canvas-container { width: 100vw; height: 100vh; height: 100dvh; display: block; }
+        #canvas-container canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+        #ui-overlay {
+            position: absolute; top: 16px; left: 16px; width: 270px; box-sizing: border-box;
+            background: rgba(18, 20, 24, 0.88); color: #f3f4f6; padding: 14px 16px;
+            border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.12);
+            backdrop-filter: blur(6px); font-size: 13px; z-index: 10;
+        }
+        #ui-overlay h1 { margin: 0 0 4px; font-size: 15px; font-weight: 600; }
         #ui-overlay p { margin: 0 0 10px; font-size: 12px; color: #9ca3af; }
-        .field-label { display: block; margin-bottom: 4px; text-transform: uppercase; letter-spacing: .08em; font-size: 10px; font-weight: 700; color: #9ca3af; }
-        .field-label b { float: right; color: #e5e7eb; letter-spacing: 0; text-transform: none; }
-        select, button, input[type=search] { font: inherit; color: #fff; background: #272a30; border: 1px solid #3f444e; border-radius: 6px; padding: 7px 9px; }
-        button, select { cursor: pointer; }
-        select, input[type=search], input[type=range] { width: 100%; margin: 0 0 8px; }
-        .search { position: relative; }
-        .results { display: none; position: absolute; top: 36px; left: 0; right: 0; max-height: 180px; overflow: auto; background: #1f2228; border: 1px solid #3f444e; border-radius: 6px; z-index: 15; }
-        .result { display: block; width: 100%; text-align: left; background: transparent; border: 0; border-bottom: 1px solid #2d3139; border-radius: 0; }
-        details { border-top: 1px solid #3f444e; padding-top: 8px; margin-bottom: 8px; }
-        summary { cursor: pointer; font-weight: 700; margin-bottom: 8px; }
-        summary span { float: right; font-weight: 400; color: #93c5fd; }
+        label { display: block; font-size: 11px; color: #d1d5db; margin-bottom: 4px; }
+        select, button {
+            width: 100%; background: #272a30; color: #fff; border: 1px solid #3f444e;
+            border-radius: 5px; padding: 6px 8px; font-size: 12px; cursor: pointer; margin-bottom: 8px;
+        }
+        button { background: #2563eb; border-color: #3b82f6; font-weight: 500; margin-bottom: 4px; }
+        button:hover:not(:disabled) { background: #1d4ed8; }
+        button:disabled, select:disabled { opacity: 0.5; cursor: default; }
+        #status-text { font-size: 11px; color: #93c5fd; line-height: 1.4; }
+        #loading {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            color: #fff; background: rgba(0, 0, 0, 0.8); padding: 16px 24px;
+            border-radius: 8px; font-size: 14px; text-align: center; max-width: 340px; z-index: 20;
+        }
+        #loading.error { background: rgba(127, 29, 29, 0.92); }
 
-        .toolbar { top: 16px; right: 16px; display: flex; gap: 2px; padding: 4px; }
-        .toolbar button { min-width: 40px; min-height: 40px; background: transparent; border: 0; font-size: 18px; }
-
-        #popup { display: none; top: 78px; right: 16px; width: 270px; max-height: calc(100% - 100px); overflow-y: auto; padding: 14px; }
-        .popup-top { display: flex; justify-content: space-between; gap: 10px; }
-        .popup-title { font-size: 16px; margin: 0 0 8px; overflow-wrap: anywhere; }
-        #close { width: 36px; height: 36px; flex: none; }
-        .badge { display: inline-block; padding: 3px 9px; margin-bottom: 8px; border-radius: 99px; font-size: 10px; font-weight: 700; text-transform: uppercase; color: #0b0d10; }
-        #sampleTag { margin-left: 6px; font-size: 10px; color: #fbbf24; }
-        .details { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 6px; }
+        .field-label { text-transform: uppercase; letter-spacing: .08em; font-size: 10px; font-weight: 700; color: #9ca3af; }
+        .search { position: relative; margin-bottom: 8px; }
+        .search input {
+            width: 100%; box-sizing: border-box; background: #272a30; color: #fff; border: 1px solid #3f444e;
+            border-radius: 5px; padding: 7px 8px; font-size: 12px; outline: none;
+        }
+        .search input:focus, select:focus { border-color: #3b82f6; }
+        .results {
+            display: none; position: absolute; top: 34px; left: 0; right: 0; max-height: 180px; overflow: auto;
+            background: #1f2228; border: 1px solid #3f444e; border-radius: 6px; z-index: 15;
+        }
+        .result {
+            display: block; width: 100%; margin: 0; padding: 8px 10px; text-align: left; background: transparent;
+            border: 0; border-bottom: 1px solid #2d3139; border-radius: 0; font-size: 11px; color: #e5e7eb; font-weight: 400;
+        }
+        .result:hover { background: #2b3a55 !important; }
+        .result:last-child { border-bottom: 0; }
+        .toolbar {
+            position: absolute; top: 16px; right: 16px; display: flex; align-items: center; gap: 4px; padding: 6px;
+            background: rgba(18, 20, 24, 0.88); border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 8px;
+            backdrop-filter: blur(6px); z-index: 10;
+        }
+        .toolbar button { width: auto; min-width: 36px; margin: 0; padding: 7px 10px; background: transparent; border-color: transparent; font-size: 14px; }
+        .toolbar button:hover:not(:disabled) { background: #272a30; }
+        .toolbar .sep { width: 1px; height: 20px; background: rgba(255, 255, 255, .15); }
+        #tooltip {
+            display: none; position: fixed; z-index: 12; pointer-events: none; background: #0b0d10; color: #fff;
+            padding: 7px 10px; border-radius: 6px; font-size: 11px; font-weight: 600; max-width: 250px;
+            border: 1px solid rgba(255, 255, 255, .15);
+        }
+        #popup {
+            display: none; position: absolute; top: 78px; right: 16px; width: 270px; box-sizing: border-box; padding: 14px;
+            background: rgba(18, 20, 24, 0.92); color: #f3f4f6; border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 8px; backdrop-filter: blur(6px); z-index: 10;
+        }
+        .popup-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+        .popup-kicker { font-size: 9px; text-transform: uppercase; letter-spacing: .12em; font-weight: 700; color: #9ca3af; }
+        .popup-title { font-size: 16px; margin: 4px 0 10px; overflow-wrap: anywhere; }
+        #close { width: 26px; height: 26px; padding: 0; margin: 0; flex: none; background: #272a30; border-color: #3f444e; }
+        .details { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
         .detail { padding: 7px 8px; border-radius: 6px; background: #23262c; }
-        .detail span { display: block; font-size: 10px; color: #9ca3af; }
-        .wide { grid-column: span 2; }
-        .cta-row { display: none; gap: 6px; margin-top: 8px; }
-        .cta-row a { flex: 1; text-align: center; padding: 12px 6px; border-radius: 6px; font-weight: 700; text-decoration: none; color: #fff; background: #2563eb; }
-        #waBtn { background: #16a34a; }
-        #soldNote { display: none; margin-top: 8px; color: #9ca3af; }
-        #copyLink { width: 100%; margin-top: 8px; }
-        .mesh-name { margin-top: 8px; font: 10px ui-monospace, monospace; color: #9ca3af; overflow-wrap: anywhere; }
+        .detail span { display: block; font-size: 9px; color: #9ca3af; margin-bottom: 3px; }
+        .detail strong { font-size: 11px; }
+        .mesh-name { margin-top: 9px; font: 10px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: #9ca3af; overflow-wrap: anywhere; }
+        .instruction {
+            position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); padding: 7px 13px; border-radius: 999px;
+            background: rgba(18, 20, 24, 0.8); color: #9ca3af; font-size: 10px; white-space: nowrap; pointer-events: none; z-index: 10;
+        }
 
-        #legend { display: none; right: 16px; bottom: 14px; flex-wrap: wrap; gap: 6px 12px; padding: 8px 12px; font-size: 11px; max-width: calc(100% - 20px); }
-        #legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; }
-        #tooltip { display: none; position: fixed; z-index: 12; pointer-events: none; max-width: 250px; padding: 7px 10px; border-radius: 6px; background: #0b0d10; font-size: 11px; }
-        #loading { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 20; padding: 14px 20px; border-radius: 8px; background: #0b0d10; text-align: center; width: max-content; max-width: 90%; }
+        /* Sales layer */
+        #ui-overlay { max-height: calc(100vh - 32px); overflow-y: auto; }
+        details.sec { margin: 0 0 8px; border-top: 1px solid rgba(255,255,255,.1); padding-top: 8px; }
+        details.sec summary { cursor: pointer; font-size: 11px; font-weight: 700; color: #d1d5db; list-style: none; display: flex; justify-content: space-between; gap: 8px; }
+        details.sec summary::-webkit-details-marker { display: none; }
+        details.sec summary span { font-weight: 500; color: #93c5fd; }
+        details.sec[open] summary { margin-bottom: 8px; }
+        input[type=range] { width: 100%; margin: 0 0 8px; accent-color: #3b82f6; }
+        .field-label b { float: right; color: #e5e7eb; font-weight: 600; letter-spacing: 0; text-transform: none; }
+        .ghostbtn { background: transparent !important; border-color: #3f444e !important; color: #d1d5db; }
+        #legend {
+            position: absolute; right: 16px; bottom: 14px; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center;
+            padding: 8px 12px; border-radius: 8px; background: rgba(18,20,24,.88); color: #e5e7eb; font-size: 11px;
+            border: 1px solid rgba(255,255,255,.12); backdrop-filter: blur(6px); max-width: 420px; z-index: 10;
+        }
+        #legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+        #legend b { color: #9ca3af; font-weight: 600; margin-left: 3px; }
+        #legend label { display: flex; align-items: center; gap: 5px; margin: 0; color: #9ca3af; cursor: pointer; }
+        .badge { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #0b0d10; }
+        .sample-tag { display: none; margin-left: 6px; padding: 3px 7px; border-radius: 999px; font-size: 9px; font-weight: 700; background: #3f444e; color: #fbbf24; text-transform: uppercase; letter-spacing: .05em; }
+        .status-row { margin: 0 0 10px; }
+        .details.sales { grid-template-columns: 1fr 1fr; margin-top: 6px; }
+        .detail.wide { grid-column: span 2; }
+        .cta-row { display: flex; gap: 6px; margin-top: 10px; }
+        a.cta { flex: 1; text-align: center; padding: 9px 6px; border-radius: 6px; font-size: 12px; font-weight: 700; text-decoration: none; color: #fff; }
+        a.cta.wa { background: #16a34a; } a.cta.mail { background: #2563eb; }
+        a.cta:hover { filter: brightness(1.12); }
+        .linkbtn { margin-top: 8px; background: transparent; border-color: #3f444e; color: #d1d5db; }
+        #soldNote { display: none; margin-top: 10px; font-size: 11px; color: #9ca3af; }
+        #popup { max-height: calc(100vh - 100px); overflow-y: auto; }
 
+        /* GPU warning banner */
+        #gpu-banner {
+            display: none;
+            position: absolute;
+            top: 0; left: 0; right: 0;
+            z-index: 25;
+            background: linear-gradient(90deg, #92400e, #b45309);
+            color: #fffbeb;
+            padding: 10px 16px;
+            font-size: 13px;
+            text-align: center;
+            box-shadow: 0 2px 12px rgba(0,0,0,.35);
+        }
+        #gpu-banner strong { color: #fef3c7; }
+        #gpu-banner a { color: #fef3c7; text-decoration: underline; }
+        #gpu-banner button {
+            margin-left: 12px; width: auto; padding: 4px 10px; font-size: 12px;
+            background: rgba(0,0,0,.25); border: 1px solid rgba(255,255,255,.3); color: #fff;
+        }
+
+        /* Responsive */
         .mobile-only, .sheet-head { display: none; }
+        #panelToggle, #panelClose { width: auto; margin: 0; }
+        @media (hover: none) { #tooltip { display: none !important; } }
 
         @media (max-width: 720px), (max-height: 500px) {
-            #panelToggle { display: block; position: absolute; z-index: 9; top: calc(10px + env(safe-area-inset-top)); left: calc(10px + env(safe-area-inset-left)); min-height: 46px; }
-            #panelToggle.active { background: #16a34a; }
-            .toolbar { top: calc(10px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); }
-            #ui-overlay { display: none; position: fixed; z-index: 11; top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 65dvh; overscroll-behavior: contain; border-radius: 16px 16px 0 0; padding: 12px 16px calc(16px + env(safe-area-inset-bottom)); }
+            .mobile-only { display: inline-block; }
+            .hide-m { display: none; }
+            .instruction { display: none; }
+
+            #panelToggle {
+                position: absolute; z-index: 6; top: calc(10px + env(safe-area-inset-top)); left: calc(10px + env(safe-area-inset-left));
+                padding: 11px 14px; font-size: 13px; border-radius: 10px; box-shadow: 0 4px 16px rgba(0,0,0,.35);
+            }
+            #panelToggle.active { background: #16a34a; border-color: #22c55e; }
+            .toolbar { top: calc(10px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); padding: 3px; gap: 0; border-radius: 10px; }
+            .toolbar button { min-width: 40px; min-height: 40px; padding: 0 8px; font-size: 18px; }
+            .toolbar .sep { height: 22px; }
+
+            #ui-overlay {
+                display: none; position: fixed; z-index: 7; left: 0; right: 0; bottom: 0; top: auto; width: auto;
+                max-height: 62vh; max-height: 62dvh; border-radius: 16px 16px 0 0; padding: 0 16px calc(16px + env(safe-area-inset-bottom));
+                overflow-y: auto; overscroll-behavior: contain; font-size: 14px;
+                box-shadow: 0 -8px 28px rgba(0,0,0,.45);
+            }
             body.panel-open #ui-overlay { display: block; }
-            body.panel-open #popup { display: none !important; }
             #ui-overlay h1, #ui-overlay > p { display: none; }
-            .sheet-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
-            /* 16px stops iOS from zooming in when an input is focused */
-            select, input[type=search] { font-size: 16px; padding: 11px 10px; }
-            .results { top: 50px; max-height: 35dvh; }
-            input[type=range] { height: 32px; }
-            #popup { top: auto; left: 8px; right: 8px; width: auto; bottom: calc(8px + env(safe-area-inset-bottom)); max-height: 55dvh; overscroll-behavior: contain; }
-            #legend { right: auto; left: 10px; bottom: auto; top: calc(66px + env(safe-area-inset-top)); }
+            .sheet-head {
+                display: flex; position: sticky; top: 0; z-index: 2; justify-content: space-between; align-items: center;
+                padding: 14px 0 10px; margin-bottom: 4px; background: rgba(18, 20, 24, 0.98); font-size: 14px;
+            }
+            #panelClose { padding: 8px 18px; }
+            .field-label { font-size: 11px; margin-top: 4px; }
+            select, button, .search input { font-size: 16px; padding: 11px 10px; }
+            select, .search input { margin-bottom: 10px; }
+            .results { top: 48px; max-height: 38vh; }
+            input[type=range] { height: 30px; margin-bottom: 10px; }
+            details.sec summary { font-size: 13px; padding: 6px 0; }
+            #status-text { font-size: 12px; }
+
+            #legend {
+                right: auto; left: calc(10px + env(safe-area-inset-left)); bottom: auto; top: calc(62px + env(safe-area-inset-top));
+                max-width: calc(100vw - 20px); gap: 4px 12px; padding: 7px 10px; font-size: 11px;
+            }
+            body:has(#popup[style*="display: block"]) #legend { display: none !important; }
+
+            #popup {
+                top: auto; right: 8px; left: 8px; width: auto; bottom: calc(8px + env(safe-area-inset-bottom));
+                max-height: 56vh; max-height: 56dvh; padding: 14px 14px 16px; z-index: 6; border-radius: 14px;
+                box-shadow: 0 -6px 26px rgba(0,0,0,.45); overscroll-behavior: contain;
+            }
+            body.panel-open #popup { display: none !important; }
+            .popup-title { font-size: 17px; margin-bottom: 8px; }
+            #close { width: 36px; height: 36px; }
+            a.cta { padding: 13px 6px; font-size: 14px; }
+            .linkbtn { padding: 11px 10px; }
+
+            #gpu-banner { font-size: 12px; padding: 9px 12px; }
+        }
+        @media (max-width: 380px) { .details { grid-template-columns: 1fr 1fr; } .details .detail:first-child { grid-column: span 2; } }
+        @media (min-width: 721px) and (max-width: 1024px) and (min-height: 501px) {
+            #ui-overlay { width: 250px; } #popup { width: 250px; }
         }
     </style>
 
+    <script>window.MODEL_URL = './assets/models/Building_Rebuild.glb';</script>
+
+    <script>window.__viewerStartedAt = performance.now();</script>
     <script type="importmap">
         {
             "imports": {
@@ -79,22 +209,32 @@
             }
         }
     </script>
-    <!-- Start downloading early so mobile shows the model sooner -->
-    <link rel="preload" href="./assets/models/Building_Rebuild.glb" as="fetch" crossorigin>
     <link rel="modulepreload" href="https://unpkg.com/three@0.169.0/build/three.module.js">
+    <link rel="modulepreload" href="https://unpkg.com/three@0.169.0/examples/jsm/controls/OrbitControls.js">
+    <link rel="modulepreload" href="https://unpkg.com/three@0.169.0/examples/jsm/loaders/GLTFLoader.js">
+    <link rel="modulepreload" href="https://unpkg.com/three@0.169.0/examples/jsm/loaders/DRACOLoader.js">
+    <link rel="modulepreload" href="https://unpkg.com/three@0.169.0/examples/jsm/libs/meshopt_decoder.module.js">
+    <link rel="modulepreload" href="https://unpkg.com/three@0.169.0/examples/jsm/environments/RoomEnvironment.js">
 </head>
 <body>
-    <div id="viewer" aria-label="Interactive 3D building"></div>
 
-    <button id="panelToggle" class="mobile-only" type="button">&#9776; Filters</button>
+    <div id="gpu-banner">
+        <strong>Software rendering detected.</strong>
+        3D performance may be limited on this browser.
+        For the best experience open this page in <strong>Firefox</strong> or <strong>Microsoft Edge</strong>.
+        <button id="gpuBannerClose">Dismiss</button>
+    </div>
+
+    <button id="panelToggle" class="mobile-only" aria-label="Open filters">&#9776; Filters</button>
 
     <div id="ui-overlay">
-        <div class="sheet-head"><strong>Filters &amp; views</strong><button id="panelClose" type="button">Done</button></div>
-        <h1>Building viewer</h1>
+        <div class="sheet-head"><strong>Filters &amp; views</strong><button id="panelClose">Done</button></div>
+        <h1>Building_Rebuild.glb</h1>
         <p>Select a building unit to view details</p>
 
         <label class="field-label" for="buildingFilter">Building</label>
         <select id="buildingFilter" disabled><option value="">All buildings</option></select>
+
         <label class="field-label" for="floorFilter">Floor</label>
         <select id="floorFilter" disabled><option value="">All floors</option></select>
 
@@ -103,7 +243,7 @@
             <div class="results" id="results"></div>
         </div>
 
-        <details id="salesSec" open hidden>
+        <details class="sec" id="salesSec" open>
             <summary>Sales filters <span id="matchCount"></span></summary>
             <label class="field-label" for="statusFilter">Status</label>
             <select id="statusFilter">
@@ -121,17 +261,24 @@
             <input type="range" id="areaFilter" min="0" max="100" value="0">
         </details>
 
-        <label class="field-label" for="cameraSelect">Saved camera views</label>
-        <select id="cameraSelect" disabled><option value="default">Default overview</option></select>
+        <label class="field-label" for="camera-select">Saved GLB Camera Views</label>
+        <select id="camera-select" disabled>
+            <option value="default">Default Overview</option>
+        </select>
+
+
+        <div id="status-text">Loading model...</div>
     </div>
 
     <nav class="toolbar" aria-label="View controls">
-        <button id="zoomIn" type="button" aria-label="Zoom in">+</button>
-        <button id="zoomOut" type="button" aria-label="Zoom out">&minus;</button>
-        <button id="reset" type="button" aria-label="Reset view" disabled>&#8634;</button>
+        <button id="zoomIn" title="Zoom in" aria-label="Zoom in">+</button>
+        <button id="zoomOut" title="Zoom out" aria-label="Zoom out">&minus;</button>
+        <i class="sep"></i>
+        <button id="reset" title="Reset view" aria-label="Reset view">&#8634;<span class="hide-m"> Reset view</span></button>
     </nav>
 
-    <div id="legend">
+    <div class="instruction">Drag to rotate &middot; Scroll or pinch to zoom &middot; Hover or click a unit</div>
+    <div id="legend" style="display:none">
         <span><i style="background:#22c55e"></i>Available <b id="cntAvailable">0</b></span>
         <span><i style="background:#f59e0b"></i>Reserved <b id="cntReserved">0</b></span>
         <span><i style="background:#9ca3af"></i>Sold <b id="cntSold">0</b></span>
@@ -141,417 +288,545 @@
 
     <aside id="popup" aria-live="polite">
         <div class="popup-top">
-            <h2 class="popup-title" id="title">Unit</h2>
-            <button id="close" type="button" aria-label="Close details">&times;</button>
+            <div><div class="popup-kicker">Selected model part</div><h2 class="popup-title" id="title">Unit</h2></div>
+            <button id="close" aria-label="Close details">&times;</button>
         </div>
-        <div><span class="badge" id="statusBadge"></span><span id="sampleTag">Sample data</span></div>
+        <div class="status-row"><span class="badge" id="statusBadge" style="display:none"></span><span class="sample-tag" id="sampleTag">Sample data</span></div>
         <div class="details">
             <div class="detail"><span>Building</span><strong id="buildingDetail">-</strong></div>
             <div class="detail"><span>Floor</span><strong id="floorDetail">-</strong></div>
-            <div class="detail wide"><span>Unit</span><strong id="unitDetail">-</strong></div>
+            <div class="detail"><span>Unit</span><strong id="unitDetail">-</strong></div>
         </div>
-        <div class="details" id="salesDetails">
-            <div class="detail wide"><span>Price</span><strong id="priceDetail">-</strong></div>
+        <div class="details sales" id="salesDetails" style="display:none">
+            <div class="detail wide"><span>Price</span><strong id="priceDetail" style="font-size:15px">-</strong></div>
             <div class="detail"><span>Area</span><strong id="areaDetail">-</strong></div>
             <div class="detail"><span>Price / sq ft</span><strong id="ppsDetail">-</strong></div>
             <div class="detail"><span>Bedrooms</span><strong id="bedDetail">-</strong></div>
             <div class="detail"><span>Bathrooms</span><strong id="bathDetail">-</strong></div>
             <div class="detail wide"><span>Facing</span><strong id="facingDetail">-</strong></div>
-            <div class="detail wide" id="noteWrap"><span>Note</span><strong id="noteDetail"></strong></div>
+            <div class="detail wide" id="noteWrap"><span>Note</span><strong id="noteDetail">-</strong></div>
         </div>
-        <div class="cta-row" id="ctaRow">
-            <a id="waBtn" target="_blank" rel="noopener">WhatsApp</a>
-            <a id="mailBtn">Email</a>
+        <div class="cta-row" id="ctaRow" style="display:none">
+            <a class="cta wa" id="waBtn" target="_blank" rel="noopener">WhatsApp</a>
+            <a class="cta mail" id="mailBtn">Email</a>
         </div>
         <div id="soldNote">This unit has been sold.</div>
-        <button id="copyLink" type="button">Copy link to this unit</button>
+        <button class="linkbtn" id="copyLink" style="display:none">Copy link to this unit</button>
         <div class="mesh-name" id="objectName"></div>
     </aside>
 
-    <div id="loading" role="status">Starting viewer…</div>
+    <div id="loading">Loading 3D Model...</div>
+    <div id="canvas-container"></div>
 
     <script type="module">
-        const MODEL_URL = './assets/models/Building_Rebuild.glb';
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+        import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+        import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+        import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+        const MODEL_URL = window.MODEL_URL;
+
+        const DEFAULT_FOV = 45;
+        const IS_TOUCH = matchMedia('(pointer: coarse)').matches;
+
+        // Will be lowered further if software rendering is detected
+        // Lightweight viewer: static lighting, no shadow maps, and no mesh/material rebuild pass.
+
+        const SITE_LAYER_ORDER = [
+            [/Site_Grass/i, 0],
+            [/Site_Road/i, 1],
+            [/Site_Paving/i, 2],
+            [/Site_Sidewalk/i, 2],
+            [/Site_Curb/i, 3]
+        ];
+
+        const GLOW_COLOR = new THREE.Color(0.05, 0.35, 0.28);
+
+        /* ---------- Sales data helpers ---------- */
+        const DEFAULT_CONFIG = {
+            projectName: 'Project', whatsappNumber: '', email: '', currency: 'USD', locale: 'en-US',
+            latitude: 23.81, northOffsetDeg: 0, useSampleData: true, sheetCsvUrl: ''
+        };
+        const unitsModulePromise = import('./units.js').catch((e) => {
+            console.warn('[units] units.js not found or invalid - using generated sample data', e);
+            return null;
+        });
+
+        const STATUS = {
+            available: { label: 'Available', color: '#22c55e' },
+            reserved: { label: 'Reserved', color: '#f59e0b' },
+            sold: { label: 'Sold', color: '#9ca3af' }
+        };
+        const STATUS_COLOR = {};
+        for (const k of Object.keys(STATUS)) STATUS_COLOR[k] = new THREE.Color(STATUS[k].color);
+        const TINT_STRENGTH = 0.22;
+
+        const pad2 = (v) => (v === undefined || v === null || v === '' ? '' : String(v).replace(/\D/g, '').padStart(2, '0'));
+
+        function normalizeUnit(r) {
+            const status = String(r.status || 'available').toLowerCase().trim();
+            return {
+                building: pad2(r.building), floor: pad2(r.floor), unit: pad2(r.unit),
+                status: STATUS[status] ? status : 'available',
+                price: Number(r.price) || 0,
+                areaSqft: Number(r.areaSqft ?? r.areasqft ?? r.area_sqft ?? r.area) || 0,
+                bedrooms: Number(r.bedrooms) || 0, bathrooms: Number(r.bathrooms) || 0,
+                facing: r.facing || '', note: r.note || ''
+            };
+        }
+
+        function hashStr(str) {
+            let h = 2166136261;
+            for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+            return h >>> 0;
+        }
+        function sampleUnit(d) {
+            let seed = hashStr(`${d.building}|${d.floor}|${d.unit}`);
+            const rnd = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+            const beds = 1 + Math.floor(rnd() * 4);
+            const area = Math.round(([620, 900, 1180, 1520][beds - 1] * (0.92 + rnd() * 0.16)) / 10) * 10;
+            const rate = 7500 + (Number(d.floor) || 1) * 180 + rnd() * 400;
+            const x = rnd();
+            return {
+                building: d.building, floor: d.floor, unit: d.unit,
+                status: x < 0.55 ? 'available' : x < 0.75 ? 'reserved' : 'sold',
+                price: Math.round((area * rate) / 10000) * 10000, areaSqft: area,
+                bedrooms: beds, bathrooms: Math.max(1, Math.min(beds, 1 + Math.floor(rnd() * beds))),
+                facing: ['North', 'East', 'South', 'West'][Math.floor(rnd() * 4)], note: '', sample: true
+            };
+        }
+
+        function parseCsv(text) {
+            const rows = []; let row = [], cur = '', q = false;
+            for (let i = 0; i < text.length; i++) {
+                const c = text[i];
+                if (q) { if (c === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; }
+                else if (c === '"') q = true;
+                else if (c === ',') { row.push(cur); cur = ''; }
+                else if (c === '\n') { row.push(cur); rows.push(row); row = []; cur = ''; }
+                else if (c !== '\r') cur += c;
+            }
+            if (cur !== '' || row.length) { row.push(cur); rows.push(row); }
+            return rows.filter((r) => r.some((v) => v.trim() !== ''));
+        }
+        async function fetchSheetRows(url) {
+            const res = await fetch(url, { cache: 'no-cache' });
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            const [head, ...body] = parseCsv(await res.text());
+            const cols = head.map((h) => h.trim().toLowerCase().replace(/[^a-z0-9]/g, ''));
+            return body.map((r) => Object.fromEntries(cols.map((c, i) => [c === 'areasqft' ? 'areaSqft' : c, (r[i] || '').trim()])));
+        }
+
+        /* ---------- Solar position ---------- */
+
         const $ = (id) => document.getElementById(id);
         const loadingEl = $('loading');
+        const statusEl = $('status-text');
+        const cameraSelect = $('camera-select');
+        const buildingSelect = $('buildingFilter');
+        const floorSelect = $('floorFilter');
+        const searchInput = $('search');
+        const resultsEl = $('results');
+        const tooltipEl = $('tooltip');
+        const popupEl = $('popup');
+        const gpuBanner = $('gpu-banner');
 
         $('panelToggle').addEventListener('click', () => document.body.classList.toggle('panel-open'));
         $('panelClose').addEventListener('click', () => document.body.classList.remove('panel-open'));
+        $('gpuBannerClose').addEventListener('click', () => { gpuBanner.style.display = 'none'; });
 
-        try {
-            const [
-                THREE, { OrbitControls }, { GLTFLoader }, { DRACOLoader },
-                { MeshoptDecoder }, { KTX2Loader }, { RoomEnvironment }
-            ] = await Promise.all([
-                import('three'),
-                import('three/addons/controls/OrbitControls.js'),
-                import('three/addons/loaders/GLTFLoader.js'),
-                import('three/addons/loaders/DRACOLoader.js'),
-                import('three/addons/libs/meshopt_decoder.module.js'),
-                import('three/addons/loaders/KTX2Loader.js'),
-                import('three/addons/environments/RoomEnvironment.js')
-            ]);
+        const secs = () => ((performance.now() - (window.__viewerStartedAt || 0)) / 1000).toFixed(1) + 's';
+        const marks = {};
 
-            /* ---------- Renderer / scene ---------- */
-            const viewer = $('viewer');
-            const scene = new THREE.Scene();
-            scene.background = new THREE.Color(0x22252a);
-            const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 2000);
-            const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-            renderer.toneMapping = THREE.ACESFilmicToneMapping;
-            viewer.appendChild(renderer.domElement);
 
-            const environment = new RoomEnvironment();
-            const pmrem = new THREE.PMREMGenerator(renderer);
-            scene.environment = pmrem.fromScene(environment, 0.04).texture;
-            pmrem.dispose();
-            environment.dispose();
 
-            const daylight = new THREE.DirectionalLight(0xfff5e8, 0.65);
-            daylight.position.set(-4, 7, 5);
-            scene.add(daylight, new THREE.HemisphereLight(0xe6efff, 0xc2b7a8, 0.35));
+        /* ---------- Renderer / scene ---------- */
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x22252a);
 
-            /* ---------- Controls (never below the ground) ---------- */
-            const controls = new OrbitControls(camera, renderer.domElement);
-            controls.enableDamping = true;
-            controls.dampingFactor = 0.12;
-            controls.maxPolarAngle = Math.PI * 0.47; // stops just above the horizon
+        const camera = new THREE.PerspectiveCamera(DEFAULT_FOV, window.innerWidth / window.innerHeight, 0.1, 2000);
 
-            let groundY = -Infinity;
-            const sceneCenter = new THREE.Vector3();
-            let sceneRadius = 100;
-            let framePending = false;
-            let tween = null;
+        const renderer = new THREE.WebGLRenderer({
+            antialias: !IS_TOUCH,
+            powerPreference: 'high-performance'
+        });
+        const pixelRatio = Math.min(window.devicePixelRatio || 1, IS_TOUCH ? 1.25 : 1.5);
+        renderer.setPixelRatio(pixelRatio);
+        renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight, false);
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.05;
+        renderer.shadowMap.enabled = false;
+        container.appendChild(renderer.domElement);
 
-            // Draws only when something changes, which saves mobile battery and heat.
-            function requestRender() {
-                if (framePending) return;
+        /* ---------- GPU detection & light mode ---------- */
+        function detectGPU() {
+            const gl = renderer.getContext();
+            const debugInfo = gl.getExtension('WEBGL_debug_renderer_info');
+            let vendor = 'unknown', rendererStr = 'unknown', software = false;
+
+            if (debugInfo) {
+                vendor = gl.getParameter(debugInfo.UNMASKED_VENDOR_WEBGL) || vendor;
+                rendererStr = gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL) || rendererStr;
+                software = /SwiftShader|llvmpipe|Microsoft Basic Render Driver|Software Rasterizer|SoftGL|ANGLE \(Microsoft/i.test(rendererStr);
+            } else {
+                // Fallback: some browsers hide the extension
+                const r = gl.getParameter(gl.RENDERER) || '';
+                software = /SwiftShader|llvmpipe|Software/i.test(r);
+                rendererStr = r;
+            }
+
+            console.log('[viewer] GPU:', { vendor, renderer: rendererStr, software });
+
+            if (software) {
+                renderer.setPixelRatio(1);
+                renderer.shadowMap.enabled = false;
+                renderer.toneMappingExposure = 0.95;
+
+                // Show banner
+                gpuBanner.style.display = 'block';
+            }
+
+            return { vendor, renderer: rendererStr, software };
+        }
+
+        const gpuInfo = detectGPU();
+
+        const pmremGenerator = new THREE.PMREMGenerator(renderer);
+        const roomEnvironment = new RoomEnvironment();
+        scene.environment = pmremGenerator.fromScene(roomEnvironment, 0.04).texture;
+        scene.environmentIntensity = 0.85;
+        pmremGenerator.dispose();
+        roomEnvironment.dispose();
+
+        const dirLight = new THREE.DirectionalLight(0xffffff, 1.1);
+        dirLight.position.set(-4, 7, 5);
+        dirLight.castShadow = false;
+        scene.add(dirLight);
+        scene.add(dirLight.target);
+
+        const fillLight = new THREE.DirectionalLight(0xe0ecff, 0.35);
+        fillLight.position.set(-40, 30, -35);
+        scene.add(fillLight);
+
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = IS_TOUCH ? 0.09 : 0.07;
+        controls.maxPolarAngle = Math.PI / 2 - 0.035; // keep the camera above ground; never orbit underneath
+        controls.minPolarAngle = 0.12;
+        controls.zoomSpeed = IS_TOUCH ? 1.1 : 1.0;
+        controls.screenSpacePanning = true;
+
+        let needsRender = true;
+        let framePending = false;
+        let onFirstRender = null;
+        let tween = null;
+        const requestRender = () => {
+            needsRender = true;
+            if (!framePending) {
                 framePending = true;
-                requestAnimationFrame(render);
+                requestAnimationFrame(frame);
             }
+        };
+        controls.addEventListener('change', requestRender);
+        controls.addEventListener('start', () => { tween = null; });
 
-            function render() {
-                framePending = false;
-                if (tween) {
-                    const k = Math.min(1, (performance.now() - tween.start) / 450);
-                    const e = k * k * (3 - 2 * k);
-                    camera.position.lerpVectors(tween.p0, tween.p1, e);
-                    controls.target.lerpVectors(tween.t0, tween.t1, e);
-                    if (k >= 1) tween = null; else requestRender();
-                }
-                controls.update(); // fires "change" while damping, which schedules the next frame
+        const sceneCenter = new THREE.Vector3();
+        let sceneRadius = 100;
 
-                // Panning must not drag the view under the ground
-                if (controls.target.y < groundY) {
-                    camera.position.y += groundY - controls.target.y;
-                    controls.target.y = groundY;
-                    camera.lookAt(controls.target);
-                }
-
-                const d = camera.position.distanceTo(sceneCenter);
-                camera.near = Math.max((d - sceneRadius) * 0.5, sceneRadius / 500);
-                camera.far = d + sceneRadius * 1.5;
+        function updateClipPlanes() {
+            const d = camera.position.distanceTo(sceneCenter);
+            const far = d + sceneRadius;
+            const near = Math.max(far / 2000, 0.05);
+            if (Math.abs(camera.far - far) > 1e-3 || Math.abs(camera.near - near) > 1e-5) {
+                camera.far = far;
+                camera.near = near;
                 camera.updateProjectionMatrix();
+            }
+        }
+
+        function flyTo(position, target, ms = 450) {
+            tween = {
+                p0: camera.position.clone(), t0: controls.target.clone(),
+                p1: position.clone(), t1: target.clone(),
+                start: performance.now(), ms
+            };
+            requestRender();
+        }
+
+        function frame() {
+            framePending = false;
+            let animating = false;
+            if (tween) {
+                const k = Math.min(1, (performance.now() - tween.start) / tween.ms);
+                const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+                camera.position.lerpVectors(tween.p0, tween.p1, e);
+                controls.target.lerpVectors(tween.t0, tween.t1, e);
+                if (k >= 1) tween = null;
+                else animating = true;
+                needsRender = true;
+            }
+            const moved = controls.update();
+            if (needsRender || moved) {
+                needsRender = false;
+                updateClipPlanes();
                 renderer.render(scene, camera);
+                if (onFirstRender) {
+                    const cb = onFirstRender;
+                    onFirstRender = null;
+                    cb();
+                }
             }
+            // Render only while the camera is moving or a UI/model change needs a frame.
+            if (animating || moved) requestRender();
+        }
 
-            function resize() {
-                const width = Math.max(1, viewer.clientWidth);
-                const height = Math.max(1, viewer.clientHeight);
-                camera.aspect = width / height;
-                camera.updateProjectionMatrix();
-                renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
-                renderer.setSize(width, height, false);
-                requestRender();
+        const resize = () => {
+            const width = Math.max(1, container.clientWidth || window.innerWidth);
+            const height = Math.max(1, container.clientHeight || window.innerHeight);
+            camera.aspect = width / height;
+            camera.updateProjectionMatrix();
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, IS_TOUCH ? 1.25 : 1.5));
+            renderer.setSize(width, height, false);
+            requestRender();
+        };
+        if ('ResizeObserver' in window) new ResizeObserver(resize).observe(container);
+        window.addEventListener('resize', resize, { passive: true });
+        window.visualViewport?.addEventListener('resize', resize, { passive: true });
+        resize();
+
+        function tagsOf(node) {
+            const m = Array.isArray(node.material) ? node.material[0] : node.material;
+            return [node.name, node.parent && node.parent.name, m && m.name].filter(Boolean).join(' ');
+        }
+
+        function siteLayer(tag) {
+            for (const [re, order] of SITE_LAYER_ORDER) if (re.test(tag)) return order;
+            return 0;
+        }
+
+        function partName(node) {
+            for (let o = node; o; o = o.parent) {
+                if (/(Building|Floor|Unit)[_\s.-]*\d+/i.test(o.name || '')) return o.name;
             }
+            return node.name || '';
+        }
 
-            controls.addEventListener('change', requestRender);
-            controls.addEventListener('start', () => { tween = null; });
-            new ResizeObserver(resize).observe(viewer);
-            resize();
+        function parseName(name) {
+            const building = (name.match(/Building[_\s.-]*(\d+)/i) || [])[1];
+            const floor = (name.match(/Floor[_\s.-]*(\d+)/i) || [])[1];
+            const unit = (name.match(/Unit[_\s.-]*(\d+)/i) || [])[1];
+            const pad = (v) => (v ? String(v).padStart(2, '0') : '');
+            return {
+                name, building: pad(building), floor: pad(floor), unit: pad(unit),
+                isSite: /\bsite[_\s.-]/i.test(name) || /^3D View:/i.test(name)
+            };
+        }
 
-            function flyTo(position, target) {
-                tween = {
-                    p0: camera.position.clone(), t0: controls.target.clone(),
-                    p1: position.clone(), t1: target.clone(), start: performance.now()
-                };
-                requestRender();
-            }
+        const labelOf = (d) => d.unit ? `Unit ${d.unit}`
+            : d.floor ? `Building ${d.building} · Floor ${d.floor}`
+            : d.building ? `Building ${d.building}` : d.name;
 
-            /* ---------- Load model ---------- */
-            loadingEl.textContent = 'Loading building…';
-            const draco = new DRACOLoader().setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/');
-            const ktx2 = new KTX2Loader()
-                .setTranscoderPath('https://unpkg.com/three@0.169.0/examples/jsm/libs/basis/')
-                .detectSupport(renderer);
-            const loader = new GLTFLoader()
-                .setDRACOLoader(draco)
-                .setMeshoptDecoder(MeshoptDecoder)
-                .setKTX2Loader(ktx2);
-            const gltf = await loader.loadAsync(MODEL_URL, ({ loaded, total }) => {
-                loadingEl.textContent = total
-                    ? `Loading building… ${Math.min(100, Math.round(100 * loaded / total))}%`
-                    : `Loading building… ${(loaded / 1048576).toFixed(1)} MB`;
-            }).finally(() => { draco.dispose(); ktx2.dispose(); });
+        const shortLabel = (d) =>
+            [d.unit ? `Unit ${d.unit}` : null, d.building ? `Building ${d.building}` : null, d.floor ? `Floor ${d.floor}` : null]
+                .filter(Boolean).join(' · ') || d.name;
+
+        function showError(err) {
+            console.error(err);
+            loadingEl.style.display = '';
+            loadingEl.classList.add('error');
+            loadingEl.textContent = `Could not load the model: ${err && err.message ? err.message : err}. ` +
+                `Serve this page over http(s) and check the path in window.MODEL_URL.`;
+            statusEl.textContent = 'Load failed';
+        }
+
+        (async () => {
+            const draco = new DRACOLoader();
+            draco.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/');
+            const loader = new GLTFLoader();
+            loader.setDRACOLoader(draco);
+            loader.setMeshoptDecoder(MeshoptDecoder);
+
+            let gltf;
+            try {
+                gltf = await loader.loadAsync(MODEL_URL, (event) => {
+                    if (event.total) {
+                        loadingEl.textContent = `Loading model... ${Math.round(100 * event.loaded / event.total)}%`;
+                    } else {
+                        loadingEl.textContent = `Loading model... ${(event.loaded / 1048576).toFixed(1)} MB`;
+                    }
+                });
+                marks.download = secs();
+                marks.parse = secs();
+                draco.dispose();
+            } catch (err) { draco.dispose(); showError(err); return; }
 
             const model = gltf.scene;
+            const maxAnisotropy = IS_TOUCH ? 1 : Math.min(renderer.capabilities.getMaxAnisotropy(), 2);
             model.updateMatrixWorld(true);
 
-            /* ---------- Read building / floor / unit from names ---------- */
-            const pad = (v) => (v === undefined || v === null || v === '' ? '' : String(v).replace(/\D/g, '').padStart(2, '0'));
-
-            // Looks at the mesh and all its parents, so nested names are combined
-            function readMeta(mesh) {
-                const d = { name: '', building: '', floor: '', unit: '', extras: {} };
-                for (let o = mesh; o && o !== scene; o = o.parent) {
-                    const name = o.userData.name || o.name || '';
-                    let found = false;
-                    for (const key of ['building', 'floor', 'unit']) {
-                        const m = name.match(new RegExp(key + '[_\\s.-]*(\\d+)', 'i'));
-                        if (m) { found = true; if (!d[key]) d[key] = pad(m[1]); }
-                    }
-                    if (found && !d.name) d.name = name;
-                    for (const [k, v] of Object.entries(o.userData)) {
-                        if (k !== 'name' && !(k in d.extras)) d.extras[k] = v;
-                    }
-                }
-                d.name = d.name || mesh.userData.name || mesh.name || '';
-                return d;
-            }
-
-            const unitId = (d) => [d.building && `B${d.building}`, d.floor && `F${d.floor}`, d.unit && `U${d.unit}`]
-                .filter(Boolean).join('-') || d.name;
-            const labelOf = (d) => d.unit ? `Unit ${d.unit}`
-                : d.floor ? `Building ${d.building} · Floor ${d.floor}`
-                : d.building ? `Building ${d.building}` : d.name;
-            const shortLabel = (d) => [d.unit && `Unit ${d.unit}`, d.building && `Building ${d.building}`, d.floor && `Floor ${d.floor}`]
-                .filter(Boolean).join(' · ') || d.name;
+            const initialSphere = new THREE.Box3().setFromObject(model).getBoundingSphere(new THREE.Sphere());
+            const layerStep = Math.max(0.003, initialSphere.radius * 2e-5);
 
             const meshes = [];
             const selectable = [];
             const meta = new Map();
-            const buildingBox = new THREE.Box3();
-            const siteLayers = [[/Site_Road/i, 1], [/Site_(Paving|Sidewalk)/i, 2], [/Site_Curb/i, 3]];
-
-            scene.add(model);
-            const initialRadius = new THREE.Box3().setFromObject(model).getBoundingSphere(new THREE.Sphere()).radius;
 
             model.traverse((node) => {
                 if (!node.isMesh) return;
-                const material = Array.isArray(node.material) ? node.material[0] : node.material;
-                const tag = [node.name, node.parent?.name, material?.name].filter(Boolean).join(' ');
-                const d = readMeta(node);
-                d.isSite = /Site_/i.test(tag);
+                const tag = tagsOf(node);
+                const isSite = /Site_/i.test(tag);
+                const isBuilding = !isSite && /Building_/i.test(tag);
+
+
+                const mats = Array.isArray(node.material) ? node.material : [node.material];
+                for (const m of mats) {
+                    if (!m) continue;
+                    for (const key of Object.keys(m)) {
+                        const t = m[key];
+                        if (t && t.isTexture) t.anisotropy = maxAnisotropy;
+                    }
+                }
+
+                if (isSite) {
+                    const order = siteLayer(tag);
+                    if (order > 0 && node.parent) {
+                        const inv = new THREE.Matrix4().copy(node.parent.matrixWorld).invert();
+                        const p0 = new THREE.Vector3(0, 0, 0).applyMatrix4(inv);
+                        const p1 = new THREE.Vector3(0, order * layerStep, 0).applyMatrix4(inv);
+                        node.position.add(p1.sub(p0));
+                        node.updateMatrix();
+                    }
+                }
+
+                const d = parseName(partName(node));
+                if (isSite) d.isSite = true;
+                if (!d.building && isBuilding) d.building = parseName(tag).building;
                 meta.set(node, d);
                 meshes.push(node);
-                node.userData.baseMaterial = node.material;
 
-                if (d.isSite) {
-                    // Lift flat ground layers slightly so they do not flicker
-                    const layer = siteLayers.find(([re]) => re.test(tag));
-                    if (layer && node.parent) {
-                        const inv = node.parent.matrixWorld.clone().invert();
-                        const p0 = new THREE.Vector3().applyMatrix4(inv);
-                        const p1 = new THREE.Vector3(0, layer[1] * Math.max(0.003, initialRadius * 2e-5), 0).applyMatrix4(inv);
-                        node.position.add(p1.sub(p0));
-                    }
-                } else if (d.building) {
+
+                if (d.building && !d.isSite) {
+                    node.material = Array.isArray(node.material) ? node.material.map((m) => m.clone()) : node.material.clone();
+                    node.userData.glowMats = Array.isArray(node.material) ? [...node.material] : [node.material];
                     selectable.push(node);
-                    buildingBox.expandByObject(node);
                 }
             });
 
+            scene.add(model);
+            scene.updateMatrixWorld(true);
+            model.traverse((o) => { o.matrixAutoUpdate = false; });
+
             const box = new THREE.Box3().setFromObject(model);
-            if (box.isEmpty()) throw new Error('The GLB has no visible geometry.');
+            const size = box.getSize(new THREE.Vector3());
+            const center = box.getCenter(new THREE.Vector3());
             const sphere = box.getBoundingSphere(new THREE.Sphere());
-            const size = Math.max(sphere.radius, 0.01);
-            sceneCenter.copy(sphere.center);
-            sceneRadius = size;
-            groundY = buildingBox.isEmpty() ? box.min.y : buildingBox.min.y;
+            sceneCenter.copy(center);
+            sceneRadius = sphere.radius;
 
-            const defaultTarget = sphere.center.clone();
-            const defaultPosition = () => {
-                const vertical = THREE.MathUtils.degToRad(camera.fov / 2);
-                const horizontal = Math.atan(Math.tan(vertical) * camera.aspect);
-                const distance = 1.08 * size / Math.sin(Math.min(vertical, horizontal)); // fits portrait phones too
-                controls.maxDistance = Math.max(distance * 2, size * 6);
-                return new THREE.Vector3(-0.7, 0.45, 0.7).normalize().multiplyScalar(distance).add(defaultTarget);
-            };
-            controls.minDistance = size * 0.05;
-            camera.position.copy(defaultPosition());
+            const maxDim = Math.max(size.x, size.y, size.z);
+            const fov = camera.fov * (Math.PI / 180);
+            const dist = Math.abs(maxDim / 2 / Math.tan(fov / 2)) * 1.15;
+            const defaultPos = new THREE.Vector3(center.x - dist * 0.7, center.y + dist * 0.45, center.z + dist * 0.7);
+            const defaultTarget = center.clone();
+
+            camera.position.copy(defaultPos);
             controls.target.copy(defaultTarget);
+            controls.minDistance = Math.max(sceneRadius * 0.015, 0.5);
+            controls.maxDistance = sceneRadius * 10;
+            controls.maxPolarAngle = Math.PI / 2 - 0.035;
+            controls.update();
 
-            await renderer.compileAsync(scene, camera);
-            requestRender();
-            loadingEl.style.display = 'none';
+            dirLight.target.position.copy(center);
+            dirLight.position.copy(center).add(new THREE.Vector3(-4, 7, 5).multiplyScalar(Math.max(sceneRadius, 1)));
+            fillLight.position.copy(center).add(new THREE.Vector3(4, 3, -5).multiplyScalar(Math.max(sceneRadius, 1)));
 
-            /* ---------- Export IDs to the console ----------
-               exportIds()        one object per building / floor / unit
-               exportIds('all')   one object per mesh                   */
-            window.exportIds = (mode = 'units') => {
-                let list;
-                if (mode === 'all') {
-                    list = meshes.map((m) => {
-                        const d = meta.get(m);
-                        return {
-                            id: unitId(d), building: d.building, floor: d.floor, unit: d.unit,
-                            name: d.name, meshName: m.name, extras: d.extras
-                        };
-                    });
-                } else {
-                    const byId = new Map();
-                    for (const m of selectable) {
-                        const d = meta.get(m);
-                        const id = unitId(d);
-                        if (!byId.has(id)) {
-                            byId.set(id, { id, building: d.building, floor: d.floor, unit: d.unit, name: d.name, meshCount: 0, extras: d.extras });
-                        }
-                        byId.get(id).meshCount++;
-                    }
-                    list = [...byId.values()].sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
-                }
-                console.log(list);
-                return list;
-            };
-            console.log('Type exportIds() or exportIds("all") in the console.');
-
-            /* ---------- Sales data (loads after the model is visible) ---------- */
-            const STATUS = {
-                available: { label: 'Available', color: '#22c55e' },
-                reserved: { label: 'Reserved', color: '#f59e0b' },
-                sold: { label: 'Sold', color: '#9ca3af' }
-            };
-
-            function normalizeUnit(r) {
-                const status = String(r.status || 'available').toLowerCase().trim();
-                return {
-                    building: pad(r.building), floor: pad(r.floor), unit: pad(r.unit),
-                    status: STATUS[status] ? status : 'available',
-                    price: Number(r.price) || 0,
-                    areaSqft: Number(r.areaSqft ?? r.areasqft ?? r.area_sqft ?? r.area) || 0,
-                    bedrooms: Number(r.bedrooms) || 0, bathrooms: Number(r.bathrooms) || 0,
-                    facing: r.facing || '', note: r.note || ''
-                };
-            }
-
-            function sampleUnit(d) {
-                let seed = 2166136261;
-                for (const ch of `${d.building}|${d.floor}|${d.unit}`) seed = Math.imul(seed ^ ch.charCodeAt(0), 16777619);
-                seed >>>= 0;
-                const rnd = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
-                const beds = 1 + Math.floor(rnd() * 4);
-                const area = Math.round(([620, 900, 1180, 1520][beds - 1] * (0.92 + rnd() * 0.16)) / 10) * 10;
-                const rate = 7500 + (Number(d.floor) || 1) * 180 + rnd() * 400;
-                const x = rnd();
-                return {
-                    building: d.building, floor: d.floor, unit: d.unit,
-                    status: x < 0.55 ? 'available' : x < 0.75 ? 'reserved' : 'sold',
-                    price: Math.round((area * rate) / 10000) * 10000, areaSqft: area,
-                    bedrooms: beds, bathrooms: Math.max(1, Math.min(beds, 1 + Math.floor(rnd() * beds))),
-                    facing: ['North', 'East', 'South', 'West'][Math.floor(rnd() * 4)], note: '', sample: true
-                };
-            }
-
-            function parseCsv(text) {
-                const rows = []; let row = [], cur = '', q = false;
-                for (let i = 0; i < text.length; i++) {
-                    const c = text[i];
-                    if (q) { if (c === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; }
-                    else if (c === '"') q = true;
-                    else if (c === ',') { row.push(cur); cur = ''; }
-                    else if (c === '\n') { row.push(cur); rows.push(row); row = []; cur = ''; }
-                    else if (c !== '\r') cur += c;
-                }
-                if (cur !== '' || row.length) { row.push(cur); rows.push(row); }
-                return rows.filter((r) => r.some((v) => v.trim() !== ''));
-            }
-
-            const unitsMod = await import('./units.js').catch(() => null);
-            const cfg = {
-                projectName: 'Project', whatsappNumber: '', email: '', currency: 'USD', locale: 'en-US',
-                useSampleData: true, sheetCsvUrl: '', ...(unitsMod?.CONFIG || {})
-            };
-            let rows = unitsMod?.UNITS || [];
+            /* ---------- Sales data ---------- */
+            const unitsMod = await unitsModulePromise;
+            const cfg = { ...DEFAULT_CONFIG, ...((unitsMod && unitsMod.CONFIG) || {}) };
+            let rows = (unitsMod && unitsMod.UNITS) || [];
             if (cfg.sheetCsvUrl) {
-                try {
-                    const res = await fetch(cfg.sheetCsvUrl, { cache: 'no-cache' });
-                    if (!res.ok) throw new Error('HTTP ' + res.status);
-                    const [head, ...body] = parseCsv(await res.text());
-                    const cols = head.map((h) => h.trim().toLowerCase().replace(/[^a-z0-9]/g, ''));
-                    rows = body.map((r) => Object.fromEntries(cols.map((c, i) => [c, (r[i] || '').trim()])));
-                } catch (err) { console.warn('Google Sheet could not be loaded', err); }
+                try { rows = await fetchSheetRows(cfg.sheetCsvUrl); }
+                catch (err) { console.warn('[units] Google Sheet could not be loaded', err); }
             }
-
             const keyOf = (d) => `${d.building}|${d.floor}|${d.unit}`;
-            const unitIndex = new Map(rows.map(normalizeUnit).map((u) => [keyOf(u), u]));
+            const unitIndex = new Map();
+            rows.map(normalizeUnit).forEach((u) => unitIndex.set(keyOf(u), u));
             const withUnit = selectable.filter((m) => meta.get(m).unit);
+            const salesMeshes = withUnit.length ? withUnit : selectable;
             const unitOf = new Map();
-            for (const m of withUnit.length ? withUnit : selectable) {
+            for (const m of salesMeshes) {
                 const d = meta.get(m);
                 const u = unitIndex.get(keyOf(d)) || (cfg.useSampleData ? sampleUnit(d) : null);
                 if (u) unitOf.set(m, u);
             }
-            const uniqueUnits = new Map([...unitOf].map(([m, u]) => [keyOf(meta.get(m)), u]));
-
+            const unitId = (d) => [d.building && `B${d.building}`, d.floor && `F${d.floor}`, d.unit && `U${d.unit}`]
+                .filter(Boolean).join('-') || d.name;
             let money;
             try { money = new Intl.NumberFormat(cfg.locale, { style: 'currency', currency: cfg.currency, maximumFractionDigits: 0 }); }
-            catch { money = { format: (n) => `${cfg.currency} ${Math.round(n).toLocaleString()}` }; }
+            catch (e) { money = { format: (n) => `${cfg.currency} ${Math.round(n).toLocaleString()}` }; }
 
-            /* ---------- Highlight / tint (shared materials, low memory) ---------- */
+            const uniqueUnits = new Map();
+            for (const [m, u] of unitOf) uniqueUnits.set(keyOf(meta.get(m)), u);
+
+            /* ---------- Highlight / tint ---------- */
             let selected = null, hovered = null;
+            const glowing = new Set();
             const notMatching = new Set();
             const tintToggle = $('tintToggle');
-            const variants = new Map();
-
-            function variant(base, key) {
-                if (!base.emissive) return base;
-                const id = base.uuid + key;
-                if (!variants.has(id)) {
-                    const m = base.clone();
-                    if (key === 'glow') {
-                        m.emissive.setRGB(0.05, 0.35, 0.28);
-                        m.emissiveIntensity = 1;
-                    } else {
-                        m.emissive.set(STATUS[key].color);
-                        m.emissiveIntensity = 0.22;
-                    }
-                    variants.set(id, m);
-                }
-                return variants.get(id);
-            }
 
             function paint(mesh) {
                 const rec = unitOf.get(mesh);
-                const key = mesh === selected || mesh === hovered ? 'glow'
-                    : rec && tintToggle.checked && !notMatching.has(mesh) ? rec.status : null;
-                const base = mesh.userData.baseMaterial;
-                mesh.material = !key ? base : Array.isArray(base) ? base.map((m) => variant(m, key)) : variant(base, key);
+                const on = glowing.has(mesh);
+                const skip = notMatching.has(mesh);
+                for (const m of mesh.userData.glowMats || []) {
+                    if (!m.emissive) continue;
+                    const o = m.userData.orig || (m.userData.orig = {
+                        c: m.emissive.clone(), i: m.emissiveIntensity, t: m.transparent, o: m.opacity, dw: m.depthWrite
+                    });
+                    if (on) {
+                        m.emissive.copy(GLOW_COLOR); m.emissiveIntensity = 1;
+                    } else if (rec && tintToggle.checked && !skip) {
+                        m.emissive.copy(o.c).add(STATUS_COLOR[rec.status]); m.emissiveIntensity = TINT_STRENGTH;
+                    } else {
+                        m.emissive.copy(o.c); m.emissiveIntensity = o.i;
+                    }
+                }
+                requestRender();
             }
-            const paintAll = () => { selectable.forEach(paint); requestRender(); };
-            tintToggle.addEventListener('change', paintAll);
+            function syncGlow() {
+                const prev = [...glowing];
+                glowing.clear();
+                for (const m of [selected, hovered]) if (m) glowing.add(m);
+                new Set([...prev, ...glowing]).forEach(paint);
+            }
+            tintToggle.addEventListener('change', () => unitOf.forEach((_, m) => paint(m)));
 
-            /* ---------- Selection popup ---------- */
             function focusOn(list) {
                 const b = new THREE.Box3();
                 list.forEach((m) => b.expandByObject(m));
                 if (b.isEmpty()) return;
-                const s = b.getBoundingSphere(new THREE.Sphere());
+                const c = b.getCenter(new THREE.Vector3());
+                const r = b.getBoundingSphere(new THREE.Sphere()).radius;
                 const dir = camera.position.clone().sub(controls.target).normalize();
-                const vertical = THREE.MathUtils.degToRad(camera.fov / 2);
-                const horizontal = Math.atan(Math.tan(vertical) * camera.aspect);
-                const dist = Math.max(s.radius / Math.sin(Math.min(vertical, horizontal)), controls.minDistance);
-                flyTo(s.center.clone().addScaledVector(dir, dist), s.center);
+                const fit = r / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2));
+                const d = Math.max(fit * 0.9, r * 1.6, 1);
+                flyTo(c.clone().addScaledVector(dir, d), c);
             }
 
             function setHash(id) {
-                try { history.replaceState(null, '', id ? `#unit=${encodeURIComponent(id)}` : location.pathname + location.search); }
-                catch {}
+                try {
+                    history.replaceState(null, '', id ? `#unit=${encodeURIComponent(id)}` : location.pathname + location.search);
+                } catch (e) {}
             }
 
-            function setSelected(mesh) {
+            function setSelected(mesh, { focus = true } = {}) {
                 selected = mesh;
-                paintAll();
-                if (!mesh) { $('popup').style.display = 'none'; setHash(null); return; }
+                syncGlow();
+                if (!mesh) { popupEl.style.display = 'none'; setHash(null); return; }
                 document.body.classList.remove('panel-open');
                 const d = meta.get(mesh);
                 const rec = unitOf.get(mesh);
@@ -561,15 +836,18 @@
                 $('unitDetail').textContent = d.unit ? `Unit ${d.unit}` : 'Not identified';
                 $('objectName').textContent = d.name;
 
-                $('statusBadge').style.display = rec ? '' : 'none';
-                $('sampleTag').style.display = rec?.sample ? '' : 'none';
-                $('salesDetails').style.display = rec ? '' : 'none';
-                $('soldNote').style.display = rec?.status === 'sold' ? 'block' : 'none';
-                $('ctaRow').style.display = 'none';
-
+                const badge = $('statusBadge');
+                $('salesDetails').style.display = $('ctaRow').style.display = 'none';
+                $('soldNote').style.display = 'none';
+                badge.style.display = 'none';
+                $('sampleTag').style.display = 'none';
+                $('copyLink').style.display = d.building ? '' : 'none';
                 if (rec) {
-                    $('statusBadge').textContent = STATUS[rec.status].label;
-                    $('statusBadge').style.background = STATUS[rec.status].color;
+                    badge.style.display = '';
+                    badge.textContent = STATUS[rec.status].label;
+                    badge.style.background = STATUS[rec.status].color;
+                    $('sampleTag').style.display = rec.sample ? 'inline-block' : 'none';
+                    $('salesDetails').style.display = '';
                     $('priceDetail').textContent = rec.price ? money.format(rec.price) : 'On request';
                     $('areaDetail').textContent = rec.areaSqft ? `${rec.areaSqft.toLocaleString()} sq ft (${Math.round(rec.areaSqft * 0.092903)} m²)` : '-';
                     $('ppsDetail').textContent = rec.price && rec.areaSqft ? money.format(rec.price / rec.areaSqft) : '-';
@@ -578,59 +856,138 @@
                     $('facingDetail').textContent = rec.facing || '-';
                     $('noteWrap').style.display = rec.note ? '' : 'none';
                     $('noteDetail').textContent = rec.note;
-
-                    if (rec.status !== 'sold') {
+                    if (rec.status === 'sold') {
+                        $('soldNote').style.display = 'block';
+                    } else {
                         const msg = cfg.inquiryMessage
                             ? cfg.inquiryMessage(rec, d)
                             : `Hello, I'm interested in ${cfg.projectName} - ${labelOf(d)} (${unitId(d)}). Please share availability and payment details.`;
+                        const wa = $('waBtn'), mail = $('mailBtn');
                         const waNum = String(cfg.whatsappNumber || '').replace(/\D/g, '');
-                        $('waBtn').style.display = waNum ? '' : 'none';
-                        $('mailBtn').style.display = cfg.email ? '' : 'none';
-                        $('waBtn').href = `https://wa.me/${waNum}?text=${encodeURIComponent(msg)}`;
-                        $('mailBtn').href = `mailto:${cfg.email}?subject=${encodeURIComponent(`${cfg.projectName} - ${labelOf(d)} inquiry`)}&body=${encodeURIComponent(msg)}`;
+                        wa.style.display = waNum ? '' : 'none';
+                        mail.style.display = cfg.email ? '' : 'none';
+                        wa.href = `https://wa.me/${waNum}?text=${encodeURIComponent(msg)}`;
+                        mail.href = `mailto:${cfg.email}?subject=${encodeURIComponent(`${cfg.projectName} - ${labelOf(d)} inquiry`)}&body=${encodeURIComponent(msg)}`;
                         $('ctaRow').style.display = waNum || cfg.email ? 'flex' : 'none';
                     }
                 }
-                $('popup').style.display = 'block';
-                setHash(unitId(d));
-                focusOn([mesh]);
+                popupEl.style.display = 'block';
+                setHash(d.building ? unitId(d) : null);
+                if (focus) focusOn([mesh]);
             }
-
-            $('close').addEventListener('click', () => setSelected(null));
             $('copyLink').addEventListener('click', async () => {
                 const btn = $('copyLink');
                 try { await navigator.clipboard.writeText(location.href); btn.textContent = 'Link copied!'; }
-                catch { btn.textContent = 'Copy the address bar link'; }
+                catch (e) { btn.textContent = 'Copy the address bar link'; }
                 setTimeout(() => { btn.textContent = 'Copy link to this unit'; }, 1800);
             });
+            $('close').addEventListener('click', () => setSelected(null));
 
             /* ---------- Filters ---------- */
-            const buildingSelect = $('buildingFilter');
-            const floorSelect = $('floorFilter');
-            const statusFilter = $('statusFilter');
-            const bedFilter = $('bedFilter');
-            const priceFilter = $('priceFilter');
-            const areaFilter = $('areaFilter');
+            const nums = (a, b) => Number(a) - Number(b);
+            const fillSelect = (sel, values, first, word) => {
+                sel.innerHTML = '';
+                const o = document.createElement('option');
+                o.value = ''; o.textContent = first; sel.appendChild(o);
+                for (const v of values) {
+                    const op = document.createElement('option');
+                    op.value = v; op.textContent = `${word} ${v}`; sel.appendChild(op);
+                }
+            };
+            fillSelect(buildingSelect, [...new Set(selectable.map((m) => meta.get(m).building).filter(Boolean))].sort(nums), 'All buildings', 'Building');
+            fillSelect(floorSelect, [...new Set(selectable.map((m) => meta.get(m).floor).filter(Boolean))].sort(nums), 'All floors', 'Floor');
+            buildingSelect.disabled = floorSelect.disabled = false;
 
-            function fillSelect(sel, key, word) {
-                const values = [...new Set(selectable.map((m) => meta.get(m)[key]).filter(Boolean))].sort((a, b) => a - b);
-                for (const v of values) sel.add(new Option(`${word} ${v}`, v));
-                sel.disabled = false;
+            function applyFilters() {
+                const b = buildingSelect.value, f = floorSelect.value;
+                selected = null; hovered = null; syncGlow(); setHash(null);
+                popupEl.style.display = 'none'; tooltipEl.style.display = 'none';
+                for (const mesh of meshes) {
+                    const d = meta.get(mesh);
+                    if (d.isSite || !d.building) { mesh.visible = true; continue; }
+                    mesh.visible = (!b || d.building === b) && (!f || d.floor === f);
+                }
+                applySalesFilters();
+                requestRender();
             }
-            fillSelect(buildingSelect, 'building', 'Building');
-            fillSelect(floorSelect, 'floor', 'Floor');
+            const onFilterChange = () => {
+                applyFilters();
+                const v = selectable.filter((m) => m.visible);
+                if (v.length) focusOn(v);
+            };
+            buildingSelect.addEventListener('change', onFilterChange);
+            floorSelect.addEventListener('change', onFilterChange);
 
+            /* ---------- Search ---------- */
+            searchInput.addEventListener('input', () => {
+                const q = searchInput.value.trim().toLowerCase();
+                resultsEl.innerHTML = '';
+                if (!q) { resultsEl.style.display = 'none'; return; }
+                const found = selectable.filter((m) => {
+                    const d = meta.get(m);
+                    return [d.name, d.building && `building ${d.building}`, d.floor && `floor ${d.floor}`, d.unit && `unit ${d.unit}`]
+                        .join(' ').toLowerCase().includes(q);
+                }).slice(0, 15);
+                if (!found.length) {
+                    const e = document.createElement('div');
+                    e.className = 'result'; e.textContent = 'No matching model part';
+                    resultsEl.appendChild(e);
+                }
+                for (const mesh of found) {
+                    const d = meta.get(mesh);
+                    const btn = document.createElement('button');
+                    btn.className = 'result';
+                    btn.textContent = shortLabel(d);
+                    btn.addEventListener('click', () => {
+                        buildingSelect.value = d.building;
+                        floorSelect.value = d.floor;
+                        applyFilters();
+                        mesh.visible = true;
+                        setSelected(mesh);
+                        searchInput.value = btn.textContent;
+                        resultsEl.style.display = 'none';
+                    });
+                    resultsEl.appendChild(btn);
+                }
+                resultsEl.style.display = 'block';
+            });
+            document.addEventListener('pointerdown', (e) => { if (!e.target.closest('.search')) resultsEl.style.display = 'none'; });
+
+            /* ---------- Toolbar ---------- */
+            const zoomBy = (factor) => {
+                const off = camera.position.clone().sub(controls.target);
+                const len = THREE.MathUtils.clamp(off.length() * factor, controls.minDistance || 0.5, controls.maxDistance);
+                camera.position.copy(controls.target).addScaledVector(off.normalize(), len);
+                controls.update();
+                requestRender();
+            };
+            $('zoomIn').addEventListener('click', () => zoomBy(0.85));
+            $('zoomOut').addEventListener('click', () => zoomBy(1 / 0.85));
+            $('reset').addEventListener('click', () => {
+                buildingSelect.value = ''; floorSelect.value = '';
+                searchInput.value = ''; resultsEl.style.display = 'none';
+                resetSalesFilters(false);
+                applyFilters();
+                camera.fov = DEFAULT_FOV; camera.updateProjectionMatrix();
+                cameraSelect.value = 'default';
+                flyTo(defaultPos, defaultTarget);
+            });
+
+            /* ---------- Sales filters ---------- */
+            const sf = { status: '', beds: '', maxPrice: Infinity, minArea: 0 };
+            const statusFilter = $('statusFilter'), bedFilter = $('bedFilter');
+            const priceFilter = $('priceFilter'), areaFilter = $('areaFilter');
             const prices = [...uniqueUnits.values()].map((u) => u.price).filter(Boolean);
             const areas = [...uniqueUnits.values()].map((u) => u.areaSqft).filter(Boolean);
-            const range = (list) => list.length ? [Math.min(...list), Math.max(...list)] : [0, 1];
-            const [pMin, pMax] = range(prices);
-            const [aMin, aMax] = range(areas);
-            const sf = { status: '', beds: '', maxPrice: Infinity, minArea: 0 };
+            const pMin = Math.min(...prices) || 0, pMax = Math.max(...prices) || 1;
+            const aMin = Math.min(...areas) || 0, aMax = Math.max(...areas) || 1;
 
+            const filtersActive = () => !!(sf.status || sf.beds || sf.maxPrice !== Infinity || sf.minArea > 0);
             const unitMatches = (u) =>
                 (!sf.status || u.status === sf.status) &&
                 (!sf.beds || (sf.beds === '4' ? u.bedrooms >= 4 : u.bedrooms === Number(sf.beds))) &&
-                u.price <= sf.maxPrice && u.areaSqft >= sf.minArea;
+                (sf.maxPrice === Infinity || u.price <= sf.maxPrice) &&
+                u.areaSqft >= sf.minArea;
 
             function applySalesFilters() {
                 notMatching.clear();
@@ -641,36 +998,20 @@
                     shown.add(k);
                     if (unitMatches(u)) match.add(k); else notMatching.add(m);
                 }
-                const active = !!(sf.status || sf.beds || sf.maxPrice !== Infinity || sf.minArea > 0);
+                const active = filtersActive();
                 $('matchCount').textContent = active ? `${match.size} of ${shown.size} units` : '';
                 tintToggle.checked = active;
                 $('legend').style.display = active && unitOf.size ? 'flex' : 'none';
                 $('panelToggle').classList.toggle('active', active);
-                paintAll();
+                unitOf.forEach((_, m) => paint(m));
+                requestRender();
             }
-
-            function applyFilters() {
-                const b = buildingSelect.value, f = floorSelect.value;
-                selected = hovered = null;
-                setHash(null);
-                $('popup').style.display = $('tooltip').style.display = 'none';
-                for (const mesh of selectable) {
-                    const d = meta.get(mesh);
-                    mesh.visible = (!b || d.building === b) && (!f || d.floor === f);
-                }
-                applySalesFilters();
-            }
-
-            function resetSalesFilters() {
-                Object.assign(sf, { status: '', beds: '', maxPrice: Infinity, minArea: 0 });
-                statusFilter.value = bedFilter.value = '';
-                priceFilter.value = 100;
-                areaFilter.value = 0;
+            function resetSalesFilters(apply = true) {
+                sf.status = ''; sf.beds = ''; sf.maxPrice = Infinity; sf.minArea = 0;
+                statusFilter.value = ''; bedFilter.value = '';
+                priceFilter.value = 100; areaFilter.value = 0;
                 $('priceLabel').textContent = $('areaLabel').textContent = 'Any';
-            }
-
-            for (const sel of [buildingSelect, floorSelect]) {
-                sel.addEventListener('change', () => { applyFilters(); focusOn(selectable.filter((m) => m.visible)); });
+                if (apply) applySalesFilters();
             }
             statusFilter.addEventListener('change', () => { sf.status = statusFilter.value; applySalesFilters(); });
             bedFilter.addEventListener('change', () => { sf.beds = bedFilter.value; applySalesFilters(); });
@@ -693,160 +1034,123 @@
                 $('cntAvailable').textContent = counts.available;
                 $('cntReserved').textContent = counts.reserved;
                 $('cntSold').textContent = counts.sold;
-                $('salesSec').hidden = false;
+                unitOf.forEach((_, m) => paint(m));
+            } else {
+                $('salesSec').style.display = 'none';
             }
-
-            /* ---------- Search ---------- */
-            const searchInput = $('search');
-            const resultsEl = $('results');
-            searchInput.addEventListener('input', () => {
-                const q = searchInput.value.trim().toLowerCase();
-                resultsEl.innerHTML = '';
-                if (!q) { resultsEl.style.display = 'none'; return; }
-                const found = new Map();
-                for (const m of selectable) {
-                    const d = meta.get(m);
-                    const text = [d.name, d.building && `building ${d.building}`, d.floor && `floor ${d.floor}`, d.unit && `unit ${d.unit}`].join(' ');
-                    if (text.toLowerCase().includes(q) && !found.has(unitId(d))) found.set(unitId(d), m);
-                    if (found.size >= 15) break;
-                }
-                if (!found.size) resultsEl.textContent = 'No matching model part';
-                for (const mesh of found.values()) {
-                    const d = meta.get(mesh);
-                    const btn = document.createElement('button');
-                    btn.type = 'button';
-                    btn.className = 'result';
-                    btn.textContent = shortLabel(d);
-                    btn.addEventListener('click', () => {
-                        buildingSelect.value = d.building;
-                        floorSelect.value = d.floor;
-                        applyFilters();
-                        setSelected(mesh);
-                        searchInput.value = btn.textContent;
-                        resultsEl.style.display = 'none';
-                    });
-                    resultsEl.appendChild(btn);
-                }
-                resultsEl.style.display = 'block';
-            });
-            document.addEventListener('pointerdown', (e) => { if (!e.target.closest('.search')) resultsEl.style.display = 'none'; });
-
-            /* ---------- Toolbar and saved cameras ---------- */
-            const zoomBy = (factor) => {
-                tween = null;
-                const off = camera.position.clone().sub(controls.target);
-                const len = THREE.MathUtils.clamp(off.length() * factor, controls.minDistance, controls.maxDistance);
-                camera.position.copy(controls.target).addScaledVector(off.normalize(), len);
-                requestRender();
-            };
-            $('zoomIn').addEventListener('click', () => zoomBy(0.85));
-            $('zoomOut').addEventListener('click', () => zoomBy(1 / 0.85));
-
-            const cameraSelect = $('cameraSelect');
-            const goHome = () => {
-                camera.fov = 45;
-                camera.updateProjectionMatrix();
-                cameraSelect.value = 'default';
-                flyTo(defaultPosition(), defaultTarget);
-            };
-            $('reset').addEventListener('click', () => {
-                buildingSelect.value = floorSelect.value = searchInput.value = '';
-                resultsEl.style.display = 'none';
-                resetSalesFilters();
-                applyFilters();
-                goHome();
-            });
-            $('reset').disabled = false;
-
-            gltf.cameras.forEach((cam, i) => cameraSelect.add(new Option(cam.userData.name || cam.name || `Camera ${i + 1}`, i)));
-            cameraSelect.disabled = false;
-            cameraSelect.addEventListener('change', () => {
-                if (cameraSelect.value === 'default') { goHome(); return; }
-                const cam = gltf.cameras[Number(cameraSelect.value)];
-                tween = null;
-                cam.updateWorldMatrix(true, false);
-                const position = cam.getWorldPosition(new THREE.Vector3());
-                const direction = cam.getWorldDirection(new THREE.Vector3());
-                if (cam.isPerspectiveCamera) { camera.fov = cam.fov; camera.updateProjectionMatrix(); }
-                let t = sphere.center.clone().sub(position).dot(direction);
-                if (t <= 0) t = size;
-                camera.position.copy(position);
-                controls.target.copy(position).addScaledVector(direction, t);
-                requestRender();
-            });
-
-            /* ---------- Tap / hover picking ---------- */
-            const raycaster = new THREE.Raycaster();
-            const pointer = new THREE.Vector2();
-            const dom = renderer.domElement;
-            const tooltip = $('tooltip');
-
-            function pick(e) {
-                const r = dom.getBoundingClientRect();
-                pointer.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
-                raycaster.setFromCamera(pointer, camera);
-                return raycaster.intersectObjects(selectable.filter((m) => m.visible), false)[0]?.object || null;
-            }
-            function clearHover() {
-                tooltip.style.display = 'none';
-                if (hovered) { hovered = null; paintAll(); }
-            }
-
-            // A pinch must not count as a tap, so track every finger
-            const fingers = new Set();
-            let down = null, lastHover = 0;
-            dom.addEventListener('pointerdown', (e) => {
-                fingers.add(e.pointerId);
-                down = fingers.size === 1 ? { x: e.clientX, y: e.clientY } : null;
-            });
-            const lift = (e) => fingers.delete(e.pointerId);
-            window.addEventListener('pointercancel', (e) => { lift(e); down = null; });
-            window.addEventListener('pointerup', lift);
-            dom.addEventListener('pointerup', (e) => {
-                if (!down) return;
-                const slop = e.pointerType === 'touch' ? 10 : 5;
-                const dragged = Math.hypot(e.clientX - down.x, e.clientY - down.y) > slop;
-                down = null;
-                if (dragged) return;
-                const m = pick(e);
-                if (m) setSelected(m);
-            });
-            dom.addEventListener('pointerleave', clearHover);
-            dom.addEventListener('pointermove', (e) => {
-                if (e.pointerType !== 'mouse') return; // no hover work on phones
-                if (e.buttons) { clearHover(); return; }
-                if (performance.now() - lastHover < 80) return;
-                lastHover = performance.now();
-                const m = pick(e);
-                if (!m) { clearHover(); dom.style.cursor = 'grab'; return; }
-                if (m !== hovered) { hovered = m; paintAll(); }
-                const rec = unitOf.get(m);
-                tooltip.textContent = shortLabel(meta.get(m)) + (rec ? ` · ${STATUS[rec.status].label}${rec.price && rec.status !== 'sold' ? ' · ' + money.format(rec.price) : ''}` : '');
-                tooltip.style.display = 'block';
-                tooltip.style.left = Math.min(e.clientX + 14, innerWidth - 250) + 'px';
-                tooltip.style.top = Math.min(e.clientY + 14, innerHeight - 45) + 'px';
-                dom.style.cursor = 'pointer';
-            });
 
             /* ---------- Deep link ---------- */
             function openFromHash() {
-                const match = /unit=([^&]+)/.exec(location.hash);
-                if (!match) return;
-                const id = decodeURIComponent(match[1]);
-                const mesh = selectable.find((m) => unitId(meta.get(m)) === id);
+                const m = /unit=([^&]+)/.exec(location.hash);
+                if (!m) return;
+                const id = decodeURIComponent(m[1]);
+                const mesh = selectable.find((x) => unitId(meta.get(x)) === id);
                 if (!mesh) return;
-                buildingSelect.value = floorSelect.value = '';
-                resetSalesFilters();
+                buildingSelect.value = ''; floorSelect.value = '';
+                resetSalesFilters(false);
                 applyFilters();
                 setSelected(mesh);
             }
             window.addEventListener('hashchange', openFromHash);
-            openFromHash();
-        } catch (error) {
-            console.error(error);
-            loadingEl.style.display = '';
-            loadingEl.textContent = 'Viewer error: ' + error.message;
-        }
+
+            /* ---------- Picking ---------- */
+            const raycaster = new THREE.Raycaster();
+            const ndc = new THREE.Vector2();
+            const dom = renderer.domElement;
+            function pick(clientX, clientY) {
+                const r = dom.getBoundingClientRect();
+                ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+                raycaster.setFromCamera(ndc, camera);
+                raycaster.far = camera.far;
+                const hits = raycaster.intersectObjects(selectable.filter((m) => m.visible), false);
+                return hits.length ? hits[0].object : null;
+            }
+
+            let downPos = null, lastHover = 0;
+            dom.addEventListener('pointerdown', (e) => { downPos = { x: e.clientX, y: e.clientY }; });
+            dom.addEventListener('pointerup', (e) => {
+                if (!downPos) return;
+                const dragged = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 5;
+                downPos = null;
+                if (dragged) return;
+                const m = pick(e.clientX, e.clientY);
+                if (m) setSelected(m);
+            });
+            dom.addEventListener('pointerleave', () => {
+                tooltipEl.style.display = 'none';
+                if (hovered) { hovered = null; syncGlow(); }
+            });
+            dom.addEventListener('pointermove', (e) => {
+                if (e.buttons) {
+                    if (hovered) { hovered = null; syncGlow(); }
+                    tooltipEl.style.display = 'none';
+                    return;
+                }
+                const now = performance.now();
+                if (now - lastHover < 60) return;
+                lastHover = now;
+                const m = pick(e.clientX, e.clientY);
+                if (m !== hovered) { hovered = m; syncGlow(); }
+                if (!m) { tooltipEl.style.display = 'none'; dom.style.cursor = 'grab'; return; }
+                const rec = unitOf.get(m);
+                tooltipEl.textContent = shortLabel(meta.get(m)) +
+                    (rec ? ` · ${STATUS[rec.status].label}${rec.price && rec.status !== 'sold' ? ' · ' + money.format(rec.price) : ''}` : '');
+                tooltipEl.style.display = 'block';
+                tooltipEl.style.left = Math.max(4, Math.min(e.clientX + 14, innerWidth - 245)) + 'px';
+                tooltipEl.style.top = Math.max(4, Math.min(e.clientY + 14, innerHeight - 45)) + 'px';
+                dom.style.cursor = 'pointer';
+            });
+
+            /* ---------- Saved cameras ---------- */
+            const glbCameras = [];
+            model.traverse((n) => { if (n.isCamera) glbCameras.push(n); });
+            const savedCameras = glbCameras.length ? glbCameras : (gltf.cameras || []);
+            savedCameras.forEach((cam, idx) => {
+                const opt = document.createElement('option');
+                opt.value = idx;
+                opt.textContent = cam.name || `Camera ${idx + 1}`;
+                cameraSelect.appendChild(opt);
+            });
+            cameraSelect.disabled = false;
+
+            cameraSelect.addEventListener('change', (e) => {
+                tween = null;
+                if (e.target.value === 'default') {
+                    camera.fov = DEFAULT_FOV;
+                    camera.updateProjectionMatrix();
+                    flyTo(defaultPos, defaultTarget);
+                    return;
+                }
+                const cam = savedCameras[Number(e.target.value)];
+                if (!cam) return;
+                cam.updateWorldMatrix(true, false);
+                const worldPos = new THREE.Vector3();
+                const worldDir = new THREE.Vector3();
+                cam.getWorldPosition(worldPos);
+                cam.getWorldDirection(worldDir);
+                if (cam.isPerspectiveCamera) {
+                    camera.fov = cam.fov;
+                    camera.updateProjectionMatrix();
+                }
+                let t = center.clone().sub(worldPos).dot(worldDir);
+                if (t < 5) t = 20;
+                camera.position.copy(worldPos);
+                controls.target.copy(worldPos).addScaledVector(worldDir, t);
+                controls.update();
+                requestRender();
+            });
+
+            /* ---------- First visible frame timing ---------- */
+            loadingEl.textContent = 'Preparing first frame...';
+            onFirstRender = () => {
+                marks.visible = secs();
+                loadingEl.style.display = 'none';
+                openFromHash();
+                statusEl.textContent = `Visible after ${marks.visible} · ${selectable.length.toLocaleString()} parts · ${savedCameras.length} cameras`;
+                console.log('[viewer timings]', JSON.stringify({ ...marks, parts: selectable.length, cameras: savedCameras.length }));
+            };
+            requestRender();
+        })().catch(showError);
     </script>
 </body>
 </html>
