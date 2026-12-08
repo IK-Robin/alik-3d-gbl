@@ -612,7 +612,6 @@
     <script type="module">
         const MODEL_URL = './assets/models/Building_Rebuild.glb';
         const DEFAULT_FOV = 45;
-        const TINT_STRENGTH = 0.18;
 
         const DEFAULT_SALES_CFG = {
             projectName: 'Project',
@@ -828,11 +827,13 @@
                 import('three/addons/environments/RoomEnvironment.js')
             ]);
 
-            const GLOW_COLOR = new THREE.Color(0.05, 0.35, 0.28);
+            // Texture-preserving highlight colors (blended into m.color instead of washing out with flat emissive)
+            const HOVER_TINT_COLOR = new THREE.Color('#34d399');
+            const FLOOR_TINT_COLOR = new THREE.Color('#60a5fa');
             const STATUS_COLOR = {
                 available: new THREE.Color('#22c55e'),
                 reserved:  new THREE.Color('#f59e0b'),
-                sold:      new THREE.Color('#9ca3af')
+                sold:      new THREE.Color('#94a3b8')
             };
 
             const scene = new THREE.Scene();
@@ -957,7 +958,6 @@
                 }
                 if (!node.isMesh) return;
 
-                // Prevent coplanar Z-fighting and siding texture shimmer while dragging
                 const mats = Array.isArray(node.material) ? node.material : [node.material];
                 for (const mat of mats) {
                     if (!mat) continue;
@@ -1025,32 +1025,70 @@
             const uniqueUnits = new Map();
             for (const [m, u] of unitOf) uniqueUnits.set(keyOf(meta.get(m)), u);
 
-            /* ---------- Highlight & Availability Tint ---------- */
+            /* ---------- Texture-Preserving Highlight & Status Tinting ---------- */
             let selected = null, hovered = null, userExplicitTint = null;
             const glowing = new Set();
+            const floorHighlighted = new Set();
             const notMatching = new Set();
 
             function paint(mesh) {
                 const rec = unitOf.get(mesh);
                 const on = glowing.has(mesh);
+                const onFloor = floorHighlighted.has(mesh);
+                const hasFloorFilter = floorHighlighted.size > 0;
                 const skip = notMatching.has(mesh);
+                const hasSalesDimming = notMatching.size > 0;
+
                 for (const m of mesh.userData.glowMats || []) {
-                    if (!m.emissive) continue;
                     const o = m.userData.orig || (m.userData.orig = {
-                        c: m.emissive.clone(),
+                        base: m.color ? m.color.clone() : new THREE.Color(0xffffff),
+                        c: m.emissive ? m.emissive.clone() : new THREE.Color(0x000000),
                         i: m.emissiveIntensity ?? 1
                     });
+
+                    // Always start from original texture base color
+                    if (m.color) m.color.copy(o.base);
+
                     if (on) {
-                        m.emissive.copy(GLOW_COLOR);
-                        m.emissiveIntensity = 1;
+                        // Hover / Selected: crisp emerald tint that keeps brick & siding textures sharp
+                        if (m.color) m.color.copy(o.base).lerp(HOVER_TINT_COLOR, 0.45);
+                        if (m.emissive) {
+                            m.emissive.copy(HOVER_TINT_COLOR);
+                            m.emissiveIntensity = 0.14;
+                        }
                     } else if (rec && tintToggle.checked && !skip) {
-                        m.emissive.copy(o.c).lerp(STATUS_COLOR[rec.status], 0.5);
-                        m.emissiveIntensity = TINT_STRENGTH;
+                        // Sales status (Available / Reserved / Sold): texture-preserving color blend
+                        if (m.color) m.color.copy(o.base).lerp(STATUS_COLOR[rec.status], 0.45);
+                        if (m.emissive) {
+                            m.emissive.copy(STATUS_COLOR[rec.status]);
+                            m.emissiveIntensity = 0.08;
+                        }
+                    } else if (onFloor) {
+                        // Selected Floor: blue tint preserving full wall & window detail
+                        if (m.color) m.color.copy(o.base).lerp(FLOOR_TINT_COLOR, 0.45);
+                        if (m.emissive) {
+                            m.emissive.copy(FLOOR_TINT_COLOR);
+                            m.emissiveIntensity = 0.12;
+                        }
+                    } else if (hasFloorFilter || (tintToggle.checked && hasSalesDimming && skip)) {
+                        // Gently dim non-matching floors/units so active ones stand out clearly
+                        if (m.color) m.color.copy(o.base).multiplyScalar(0.58);
+                        if (m.emissive) {
+                            m.emissive.copy(o.c);
+                            m.emissiveIntensity = o.i;
+                        }
                     } else {
-                        m.emissive.copy(o.c);
-                        m.emissiveIntensity = o.i;
+                        if (m.emissive) {
+                            m.emissive.copy(o.c);
+                            m.emissiveIntensity = o.i;
+                        }
                     }
                 }
+            }
+
+            function repaintAll() {
+                selectable.forEach(paint);
+                draw();
             }
 
             function syncGlow() {
@@ -1064,8 +1102,7 @@
 
             tintToggle.addEventListener('change', () => {
                 userExplicitTint = tintToggle.checked;
-                unitOf.forEach((_, m) => paint(m));
-                draw();
+                repaintAll();
             });
 
             /* ---------- Camera Framing & Focus ---------- */
@@ -1187,6 +1224,7 @@
                 selected = null;
                 hovered = null;
                 glowing.clear();
+                floorHighlighted.clear();
                 setHash(null);
                 popupEl.style.display = 'none';
                 tooltipEl.style.display = 'none';
@@ -1199,22 +1237,26 @@
                         continue;
                     }
                     if (!d.building) {
-                        mesh.visible = !b && !f;
+                        mesh.visible = !b;
                         continue;
                     }
                     const matchesBuilding = !b || d.building === b;
-                    const matchesFloor = !f || (d.floor && d.floor === f);
-                    mesh.visible = matchesBuilding && matchesFloor;
+                    mesh.visible = matchesBuilding;
+
+                    if (matchesBuilding && f && d.floor === f) {
+                        floorHighlighted.add(mesh);
+                    }
                 }
 
                 visibleSelectable = selectable.filter((m) => m.visible);
                 applySalesFilters();
-                draw();
+                repaintAll();
             }
 
             const onFilterChange = () => {
                 applyFilters();
-                if (visibleSelectable.length) focusOn(visibleSelectable);
+                const targets = floorHighlighted.size ? [...floorHighlighted] : visibleSelectable;
+                if (targets.length) focusOn(targets);
             };
             buildingSelect.addEventListener('change', onFilterChange);
             floorSelect.addEventListener('change', onFilterChange);
@@ -1276,20 +1318,26 @@
 
             function applySalesFilters() {
                 notMatching.clear();
+                const f = floorSelect.value;
+                const active = filtersActive();
                 const match = new Set(), shown = new Set();
                 for (const [m, u] of unitOf) {
                     if (!m.visible) continue;
-                    const k = keyOf(meta.get(m));
+                    const d = meta.get(m);
+                    if (f && d.floor !== f) {
+                        notMatching.add(m);
+                        continue;
+                    }
+                    const k = keyOf(d);
                     shown.add(k);
-                    if (unitMatches(u)) match.add(k); else notMatching.add(m);
+                    if (!active || unitMatches(u)) match.add(k);
+                    else notMatching.add(m);
                 }
-                const active = filtersActive();
                 $('matchCount').textContent = active ? `${match.size} of ${shown.size} units` : '';
                 if (userExplicitTint === null) tintToggle.checked = active;
                 legendEl.style.display = (active || tintToggle.checked) && unitOf.size ? 'flex' : 'none';
                 panelToggle.classList.toggle('active', active);
-                unitOf.forEach((_, m) => paint(m));
-                draw();
+                repaintAll();
             }
 
             function resetSalesFilters(apply = true) {
@@ -1322,7 +1370,7 @@
                 $('cntAvailable').textContent = counts.available;
                 $('cntReserved').textContent = counts.reserved;
                 $('cntSold').textContent = counts.sold;
-                unitOf.forEach((_, m) => paint(m));
+                repaintAll();
             } else {
                 $('salesSec').style.display = 'none';
             }
