@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Interactive building viewer</title>
+<script>window.MODEL_URL = './assets/models/Building_Rebuild.glb'; window.UNITS_URL = './units.js';</script>
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.169.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.169.0/examples/jsm/"}}</script>
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#252a30;color:#f5f6f8;font:15px system-ui,sans-serif} [hidden]{display:none!important} #viewer{position:fixed;inset:0}canvas{display:block;width:100%;height:100%;touch-action:none}button,input,select{font:inherit;color:inherit;background:#292f38;border:1px solid #59616e;border-radius:8px;min-height:44px;padding:8px 10px}button{cursor:pointer}button:hover{background:#3b4656}button:disabled,fieldset:disabled{opacity:.55}input[type=checkbox]{min-height:auto;accent-color:#72d9bc}label{display:block;margin:12px 0 4px;color:#cbd2dd;font-size:13px}select,input:not([type=checkbox]){width:100%}fieldset{border:0;padding:0;margin:0;min-width:0}h1,h2{margin:0;font-size:20px}p{line-height:1.5}small,#status{color:#bac6d3}#filters,#details{position:fixed;top:16px;padding:18px;background:#171c23;border:1px solid #46505d;border-radius:12px;max-height:calc(100dvh - 90px);overflow:auto;z-index:3;width:290px}#filters{left:16px}#details{right:16px;width:320px}#details header,#filters header{display:flex;align-items:center;justify-content:space-between;gap:12px}#details header{position:sticky;top:-18px;background:#171c23;padding:12px 0;z-index:1}#closeDetails{font-size:22px;min-width:44px}#toolbar{position:fixed;bottom:18px;right:18px;display:flex;gap:6px;z-index:2}#toolbar button{min-width:48px}#openFilters,#closeFilters{display:none}#loading{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:min(90%,390px);background:#171c23;padding:22px;border-radius:12px;text-align:center;z-index:9}#loading.error{border:2px solid #e77c78}#progress{width:100%;margin-top:12px}#tooltip{position:fixed;z-index:5;pointer-events:none;background:#15191f;border:1px solid #64748b;padding:8px 12px;border-radius:7px;max-width:280px;font-size:13px}#results{display:grid;gap:5px;max-height:220px;overflow:auto;margin-top:6px}#results button{text-align:left}#sales{margin-top:16px;border-top:1px solid #46505d;padding-top:12px}#sales summary{cursor:pointer}dl{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}dl div{background:#242b35;border-radius:8px;padding:12px;overflow-wrap:anywhere}dt{font-size:12px;color:#b9c5d3}dd{margin:5px 0 0;font-weight:600}#status{font-size:12px;margin-top:14px}#sample{color:#f7ce83}#legend{font-size:12px;line-height:1.7}#actions{display:flex;flex-wrap:wrap;gap:12px;margin:12px 0}a{color:#9bd8ff}#hint{position:fixed;bottom:22px;left:18px;color:#fff;font-size:12px;text-shadow:0 1px 3px #000;pointer-events:none}
+@media(max-width:900px),(pointer:coarse){#openFilters{display:block;position:fixed;top:calc(12px + env(safe-area-inset-top));left:12px;z-index:2}#closeFilters{display:block}#filters{display:none;inset:0;width:100%;max-height:none;border:0;border-radius:0;padding:calc(16px + env(safe-area-inset-top)) 18px calc(18px + env(safe-area-inset-bottom))}body.filters-open #filters{display:block}#details{inset:0;width:100%;height:100%;height:100dvh;max-height:none;border:0;border-radius:0;z-index:8;padding:calc(16px + env(safe-area-inset-top)) 18px calc(18px + env(safe-area-inset-bottom));overscroll-behavior:contain}#details header{top:0}body.details-open #toolbar,body.details-open #openFilters,body.details-open #filters{display:none}#hint{display:none}#toolbar{bottom:calc(12px + env(safe-area-inset-bottom));right:12px} }
+</style></head>
+<body><div id="viewer"></div><button id="openFilters">☰ Filters</button>
+<aside id="filters" aria-label="Filters"><header><h1>Building viewer</h1><button id="closeFilters">Done</button></header><fieldset id="filterFields" disabled>
+<label for="building">Building</label><select id="building"><option value="">All buildings</option></select><label for="floor">Floor</label><select id="floor"><option value="">All floors</option></select>
+<label for="search">Search building or unit</label><input id="search" type="search" autocomplete="off" placeholder="Building 02 or B02-F01-U03"><div id="results" hidden></div>
+<details id="sales" hidden open><summary>Sales filters</summary><label for="statusFilter">Status</label><select id="statusFilter"><option value="">Any status</option><option>available</option><option>reserved</option><option>sold</option></select><label for="beds">Bedrooms</label><select id="beds"><option value="">Any</option><option>1</option><option>2</option><option>3</option><option value="4">4+</option></select><label for="price">Maximum price</label><input id="price" type="number" min="0" placeholder="Any"><label for="area">Minimum area (sq ft)</label><input id="area" type="number" min="0" placeholder="Any"><label><input id="tint" type="checkbox"> Show availability colors</label><div id="legend" hidden>🟢 Available · 🟠 Reserved · ⚪ Sold</div><small id="dataNotice"></small></details>
+<div id="cameraField" hidden><label for="views">Saved GLB camera views</label><select id="views"><option value="">Default overview</option></select></div><p><button id="fit">Fit visible buildings</button></p></fieldset><div id="status" role="status">Loading model…</div></aside>
+<aside id="details" hidden aria-labelledby="unitTitle"><header><h2 id="unitTitle">Unit</h2><button id="closeDetails" aria-label="Close details">×</button></header><p id="sample" hidden>Sample data — not verified sales information</p><dl id="info"></dl><div id="actions"></div><button id="copy">Copy link to this unit</button></aside>
+<nav id="toolbar" aria-label="View controls"><button id="zoomIn" aria-label="Zoom in" disabled>+</button><button id="zoomOut" aria-label="Zoom out" disabled>−</button><button id="reset" disabled>Reset</button></nav><div id="hint">Drag to orbit · Scroll or pinch to zoom · Click a unit</div><div id="tooltip" hidden role="tooltip"></div><div id="loading" role="status"><div id="loadText">Loading Three.js… If this persists, check internet access and serve over HTTP.</div><progress id="progress"></progress></div>
+<script type="module">
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {DRACOLoader} from 'three/addons/loaders/DRACOLoader.js';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+const $=id=>document.getElementById(id);
+const started=performance.now();
+const mobile=matchMedia('(max-width:900px), (pointer:coarse)');
+const STATUS={available:0x22c55e,reserved:0xf59e0b,sold:0x9ca3af};
+const DEFAULT_CONFIG={projectName:'Project',whatsappNumber:'',email:'',currency:'USD',locale:'en-US',useSampleData:true,sheetCsvUrl:''};
+let cfg={...DEFAULT_CONFIG}, money=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0});
+let renderer,scene,camera,controls,model,home,groundY,sceneRadius,selected=null,selectionBox,ready=false,scheduled=false;
+const parts=[], groups=new Map(), meshGroup=new Map(), markers=new Map();
+let visibleMeshes=[], savedCameras=[];
+const raycaster=new THREE.Raycaster(), pointer=new THREE.Vector2();
+const pad=v=>v==null||v===''?'':String(v).replace(/\D/g,'').padStart(2,'0');
+const keyOf=d=>[d.building,d.floor,d.unit].join('|');
+const idOf=d=>[d.building&&`B${d.building}`,d.floor&&`F${d.floor}`,d.unit&&`U${d.unit}`].filter(Boolean).join('-');
+const labelOf=d=>[d.building&&`Building ${d.building}`,d.floor&&`Floor ${d.floor}`,d.unit&&`Unit ${d.unit}`].filter(Boolean).join(' · ');
+// Names are read from the original glTF JSON, before GLTFLoader sanitizes them.
+function parseName(name){
+ const short=name.match(/(?:^|[^A-Za-z0-9])B(\d+)[_ -]+U(\d+)[_ -]+F(\d{2})/i);
+ const read=k=>pad(name.match(new RegExp(k+'[_ .-]*(\\d+)','i'))?.[1]);
+ return {name,building:short?pad(short[1]):read('Building'),unit:short?pad(short[2]):read('Unit'),floor:short?pad(short[3]):read('Floor'),isSite:/\bsite[_ .-]/i.test(name)};
+}
+function requestRender(){if(scheduled||!renderer)return;scheduled=true;requestAnimationFrame(()=>{scheduled=false;renderer.render(scene,camera);});}
+function resize(){const w=$('viewer').clientWidth,h=$('viewer').clientHeight;if(!w||!h)return;renderer.setPixelRatio(Math.min(devicePixelRatio||1,mobile.matches?1.25:1.5));renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();requestRender();}
+function setup(){
+ scene=new THREE.Scene();scene.background=new THREE.Color(0x252a30);
+ renderer=new THREE.WebGLRenderer({antialias:!mobile.matches,powerPreference:'high-performance'});renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;renderer.shadowMap.enabled=false;
+ $('viewer').append(renderer.domElement);camera=new THREE.PerspectiveCamera(45,1,.1,2000);
+ controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=false;controls.enablePan=false;controls.minPolarAngle=.08;controls.maxPolarAngle=Math.PI/2-.035;controls.zoomSpeed=1.25;controls.addEventListener('change',requestRender);controls.addEventListener('start',hideTooltip);
+ const pmrem=new THREE.PMREMGenerator(renderer), room=new RoomEnvironment();scene.environment=pmrem.fromScene(room,.04).texture;scene.environmentIntensity=.85;room.dispose();pmrem.dispose();
+ const sun=new THREE.DirectionalLight(0xffffff,1.1);sun.position.set(-4,7,5);scene.add(sun);const fill=new THREE.DirectionalLight(0xe0ecff,.35);fill.position.set(4,3,-5);scene.add(fill);
+ selectionBox=new THREE.Box3Helper(new THREE.Box3(),0x46e5d0);selectionBox.visible=false;scene.add(selectionBox);
+ new ResizeObserver(resize).observe($('viewer'));resize();bindPicking();
+ renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();showError(new Error('Graphics context lost. Reload the page to recover.'));});
+}
+function showError(error){$('loading').hidden=false;$('loading').classList.add('error');$('progress').hidden=true;$('loadText').textContent=`Unable to load viewer: ${error.message||error}. Check ${window.MODEL_URL}, HTTP server, WebGL and internet access.`;$('status').textContent='Load failed';}
+// Preserve every geometry, texture, material and transform; use external helpers for indicators.
+function indexModel(gltf){
+ model=gltf.scene;scene.add(model);model.updateMatrixWorld(true);
+ const sourceNodes=gltf.parser.json.nodes||[];
+ model.traverse(mesh=>{if(!mesh.isMesh)return;let d;
+ for(let node=mesh;node&&node!==model;node=node.parent){const index=gltf.parser.associations.get(node)?.nodes;const name=sourceNodes[index]?.name||node.name||'';const candidate=parseName(name);if(candidate.building||candidate.isSite){d=candidate;break;}}
+ d=d||parseName(mesh.name||'');parts.push({mesh,d,initial:mesh.visible});if(!d.building||d.isSite)return;
+ const key=keyOf(d);if(!groups.has(key))groups.set(key,{...d,key,meshes:[],box:new THREE.Box3(),record:null});const g=groups.get(key);g.meshes.push(mesh);g.box.expandByObject(mesh);meshGroup.set(mesh,g);
+ });
+ const bounds=new THREE.Box3().setFromObject(model), sphere=bounds.getBoundingSphere(new THREE.Sphere());groundY=bounds.min.y;sceneRadius=Math.max(sphere.radius,1);camera.near=Math.max(.01,sceneRadius/2000);camera.far=sceneRadius*25;camera.updateProjectionMatrix();controls.minDistance=Math.max(.1,sceneRadius*.01);controls.maxDistance=sceneRadius*10;
+ home=poseFor(bounds);setPose(home);savedCameras=gltf.cameras||[];for(const [i,c] of savedCameras.entries())$('views').add(new Option(c.name||`Camera ${i+1}`,String(i)));$('cameraField').hidden=!savedCameras.length;
+}
+function poseFor(box){const sphere=box.getBoundingSphere(new THREE.Sphere()), target=sphere.center.clone();target.y=Math.max(target.y,groundY);const vertical=THREE.MathUtils.degToRad(camera.fov/2), horizontal=Math.atan(Math.tan(vertical)*camera.aspect);const distance=Math.max(controls.minDistance,sphere.radius/Math.sin(Math.min(vertical,horizontal))*1.12);return {target,position:target.clone().addScaledVector(new THREE.Vector3(-.75,.65,1).normalize(),Math.min(distance,controls.maxDistance))};}
+function setPose(p){controls.target.copy(p.target);camera.position.copy(p.position);controls.update();requestRender();}
+function fitVisible(){const box=new THREE.Box3();for(const g of groups.values())if(groupVisible(g))box.union(g.box);if(!box.isEmpty())setPose(poseFor(box));}
+function zoom(factor){const offset=camera.position.clone().sub(controls.target);offset.setLength(THREE.MathUtils.clamp(offset.length()*factor,controls.minDistance,controls.maxDistance));camera.position.copy(controls.target).add(offset);controls.update();requestRender();}
+        function hashStr(str) {
+            let h = 2166136261;
+            for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+            return h >>> 0;
+        }
+        function sampleUnit(d) {
+            let seed = hashStr(`${d.building}|${d.floor}|${d.unit}`);
+            const rnd = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+            const beds = 1 + Math.floor(rnd() * 4);
+            const area = Math.round(([620, 900, 1180, 1520][beds - 1] * (0.92 + rnd() * 0.16)) / 10) * 10;
+            const rate = 7500 + (Number(d.floor) || 1) * 180 + rnd() * 400;
+            const x = rnd();
+            return {
+                building: d.building, floor: d.floor, unit: d.unit,
+                status: x < 0.55 ? 'available' : x < 0.75 ? 'reserved' : 'sold',
+                price: Math.round((area * rate) / 10000) * 10000, areaSqft: area,
+                bedrooms: beds, bathrooms: Math.max(1, Math.min(beds, 1 + Math.floor(rnd() * beds))),
+                facing: ['North', 'East', 'South', 'West'][Math.floor(rnd() * 4)], note: '', sample: true
+            };
+        }
+
+        function parseCsv(text) {
+            const rows = []; let row = [], cur = '', q = false;
+            for (let i = 0; i < text.length; i++) {
+                const c = text[i];
+                if (q) { if (c === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; }
+                else if (c === '"') q = true;
+                else if (c === ',') { row.push(cur); cur = ''; }
+                else if (c === '\n') { row.push(cur); rows.push(row); row = []; cur = ''; }
+                else if (c !== '\r') cur += c;
+            }
+            if (cur !== '' || row.length) { row.push(cur); rows.push(row); }
+            return rows.filter((r) => r.some((v) => v.trim() !== ''));
+        }
+        async function fetchSheetRows(url) {
+            const res = await fetch(url, { cache: 'no-cache' });
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            const [head, ...body] = parseCsv(await res.text());
+            const cols = head.map((h) => h.trim().toLowerCase().replace(/[^a-z0-9]/g, ''));
+            return body.map((r) => Object.fromEntries(cols.map((c, i) => [c === 'areasqft' ? 'areaSqft' : c, (r[i] || '').trim()])));
+        }
+
+// Existing units.js contract and original deterministic sample generator.
+function normalizeUnit(r){return {...r,building:pad(r.building),floor:pad(r.floor),unit:pad(r.unit),status:String(r.status||'').trim().toLowerCase(),price:Number(r.price)||0,areaSqft:Number(r.areaSqft??r.areasqft??r.area_sqft??r.area)||0,bedrooms:Number(r.bedrooms)||0,bathrooms:Number(r.bathrooms)||0};}
+async function loadSales(){let rows=[],note='';try{const module=await import(window.UNITS_URL);cfg={...cfg,...module.CONFIG};rows=module.UNITS||[];}catch{note='units.js unavailable. ';}if(cfg.sheetCsvUrl){try{rows=await fetchSheetRows(cfg.sheetCsvUrl);}catch{note+='Could not read sales CSV. ';}}try{money=new Intl.NumberFormat(cfg.locale,{style:'currency',currency:cfg.currency,maximumFractionDigits:0});}catch{}const records=new Map(rows.map(normalizeUnit).map(r=>[keyOf(r),r]));let count=0,samples=0;for(const g of groups.values()){if(!g.unit)continue;g.record=records.get(g.key)||(cfg.useSampleData?sampleUnit(g):null);if(g.record){count++;if(g.record.sample)samples++;}}$('sales').hidden=!count;$('dataNotice').textContent=note+(samples?`${samples} units use sample data. Not verified availability.`:`${count} units with sales data.`);}
+// Filtering only changes visibility; no original material writes.
+function salesActive(){return !!($('statusFilter').value||$('beds').value||$('price').value||$('area').value);}
+function matchesSales(g){if(!salesActive())return true;const r=g?.record;if(!r)return false;const b=Number($('beds').value);return (!$('statusFilter').value||r.status===$('statusFilter').value)&&(!b||(b===4?r.bedrooms>=4:r.bedrooms===b))&&(!$('price').value||(r.price>0&&r.price<=Number($('price').value)))&&(!$('area').value||(r.areaSqft>0&&r.areaSqft>=Number($('area').value)));}
+function groupVisible(g){return g.meshes.some(m=>m.visible);}
+function applyFilters(){const b=$('building').value,f=$('floor').value;hideTooltip();for(const {mesh,d,initial} of parts){const g=meshGroup.get(mesh);mesh.visible=initial&&(d.isSite||!d.building||((!b||d.building===b)&&(!f||!d.floor||d.floor===f)&&(!d.unit||matchesSales(g))));}visibleMeshes=parts.filter(p=>p.mesh.visible).map(p=>p.mesh);if(selected&&!groupVisible(selected))closeDetails();updateMarkers();const count=[...groups.values()].filter(g=>g.unit&&groupVisible(g)).length;$('status').textContent=`${count} visible units · model ready`;requestRender();}
+function fillOptions(select,values,label){const prev=select.value;select.replaceChildren(new Option(`All ${label.toLowerCase()}s`,''));for(const v of [...new Set(values.filter(Boolean))].sort((a,b)=>Number(a)-Number(b)))select.add(new Option(`${label} ${v}`,v));if([...select.options].some(o=>o.value===prev))select.value=prev;}
+function updateFloorOptions(){fillOptions($('floor'),[...groups.values()].filter(g=>!$('building').value||g.building===$('building').value).map(g=>g.floor),'Floor');}
+function updateMarkers(){const enabled=$('tint').checked;$('legend').hidden=!enabled;for(const g of groups.values()){let marker=markers.get(g);const color=STATUS[g.record?.status];const show=enabled&&g!==selected&&g.unit&&color!==undefined&&groupVisible(g);if(show&&!marker){marker=new THREE.Box3Helper(g.box,color);markers.set(g,marker);scene.add(marker);}if(marker)marker.visible=!!show;}requestRender();}
+function clearSales(){for(const id of ['statusFilter','beds','price','area'])$(id).value='';}
+// Search returns deduplicated units plus building entries; no silent filter bypass.
+function search(){const q=$('search').value.toLowerCase().trim().replace(/[_-]/g,' ');const results=$('results');results.replaceChildren();results.hidden=!q;if(!q)return;const tokens=q.split(/\s+/);const candidates=[...new Set([...groups.values()].map(g=>g.building))].map(building=>({building,unit:'',floor:'',buildingOnly:true})).concat([...groups.values()].filter(g=>g.unit));for(const g of candidates.filter(g=>{const hay=[labelOf(g),idOf(g),g.name||'',`B${g.building}-U${g.unit}-F${g.floor}`].join(' ').toLowerCase().replace(/[_-]/g,' ');return tokens.every(t=>hay.includes(t));}).slice(0,40)){const button=document.createElement('button');button.textContent=labelOf(g);button.onclick=()=>{closeDetails();clearSales();$('building').value=g.building;updateFloorOptions();$('floor').value=g.floor||'';applyFilters();$('search').value=labelOf(g);results.hidden=true;document.body.classList.remove('filters-open');if(g.buildingOnly)fitVisible();else selectGroup(g);};results.append(button);}if(!results.children.length)results.textContent='No matching building or unit.';}
+// Selection and details: one reusable wireframe, no material replacements.
+function addDetail(label,value){const div=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent=value??'—';div.append(dt,dd);$('info').append(div);}
+function setHash(g){try{history.replaceState(null,'',g?`#unit=${encodeURIComponent(idOf(g))}`:location.pathname+location.search);}catch{}}
+function selectGroup(g){if(!g||!groupVisible(g))return;selected=g;$('copy').textContent='Copy link to this unit';selectionBox.box.copy(g.box);selectionBox.visible=true;hideTooltip();document.body.classList.remove('filters-open');document.body.classList.add('details-open');$('details').hidden=false;$('details').scrollTop=0;$('unitTitle').textContent=g.unit?`Unit ${g.unit}`:labelOf(g);$('info').replaceChildren();$('actions').replaceChildren();$('sample').hidden=!g.record?.sample;addDetail('Building',g.building||'—');addDetail('Floor',g.floor||'—');addDetail('Unit',g.unit||'—');addDetail('Model object',g.name);const r=g.record;if(r){addDetail('Status',r.status||'Unknown');addDetail('Price',r.price?money.format(r.price):'On request');addDetail('Area',r.areaSqft?`${r.areaSqft.toLocaleString()} sq ft`:'—');addDetail('Price / sq ft',r.price&&r.areaSqft?money.format(r.price/r.areaSqft):'—');addDetail('Bedrooms',r.bedrooms||'—');addDetail('Bathrooms',r.bathrooms||'—');addDetail('Facing',r.facing||'—');if(r.note)addDetail('Note',r.note);if(r.status!=='sold'){const message=typeof cfg.inquiryMessage==='function'?cfg.inquiryMessage(r,g):`Hello, I am interested in ${cfg.projectName} — ${labelOf(g)} (${idOf(g)}).`;const phone=String(cfg.whatsappNumber||'').replace(/\D/g,'');for(const [label,href] of [['WhatsApp',phone?`https://wa.me/${phone}?text=${encodeURIComponent(message)}`:''],['Email',cfg.email?`mailto:${cfg.email}?subject=${encodeURIComponent(labelOf(g))}&body=${encodeURIComponent(message)}`:'']])if(href){const a=document.createElement('a');a.textContent=label;a.href=href;$('actions').append(a);}}}setHash(g);updateMarkers();if(mobile.matches)$('closeDetails').focus();requestRender();}
+function closeDetails(){selected=null;if(selectionBox)selectionBox.visible=false;$('details').hidden=true;document.body.classList.remove('details-open');setHash(null);updateMarkers();requestRender();}
+function hideTooltip(){$('tooltip').hidden=true;if(renderer)renderer.domElement.style.cursor='grab';}
+function pick(x,y){const rect=renderer.domElement.getBoundingClientRect();pointer.set((x-rect.left)/rect.width*2-1,1-(y-rect.top)/rect.height*2);raycaster.setFromCamera(pointer,camera);const hits=raycaster.intersectObjects(visibleMeshes,false);for(const hit of hits){const g=meshGroup.get(hit.object);if(g)return g;const mats=Array.isArray(hit.object.material)?hit.object.material:[hit.object.material];if(!mats.some(m=>m.transparent))return null;}return null;}
+function bindPicking(){const dom=renderer.domElement;const pointers=new Set();let start=null,lastHover=0;dom.addEventListener('pointerdown',e=>{pointers.add(e.pointerId);start=pointers.size===1&&e.button===0?{id:e.pointerId,x:e.clientX,y:e.clientY}:null;hideTooltip();});dom.addEventListener('pointermove',e=>{if(start&&Math.hypot(e.clientX-start.x,e.clientY-start.y)>6)start=null;if(!ready||pointers.size||e.pointerType!=='mouse'||mobile.matches)return;if(performance.now()-lastHover<90)return;lastHover=performance.now();const g=pick(e.clientX,e.clientY);if(!g)return hideTooltip();const t=$('tooltip');t.textContent=labelOf(g)+(g.record?` · ${g.record.status}${g.record.sample?' (sample)':''}`:'');t.hidden=false;t.style.left=Math.max(4,Math.min(e.clientX+14,innerWidth-t.offsetWidth-8))+'px';t.style.top=Math.max(4,Math.min(e.clientY+14,innerHeight-t.offsetHeight-8))+'px';dom.style.cursor='pointer';});dom.addEventListener('pointerup',e=>{const tap=start?.id===e.pointerId&&pointers.size===1&&Math.hypot(e.clientX-start.x,e.clientY-start.y)<=6;pointers.delete(e.pointerId);start=null;if(ready&&tap){const g=pick(e.clientX,e.clientY);if(g)selectGroup(g);}});for(const event of ['pointercancel','lostpointercapture'])dom.addEventListener(event,e=>{pointers.delete(e.pointerId);start=null;});dom.addEventListener('pointerleave',hideTooltip);}
+function reset(){closeDetails();$('building').value='';updateFloorOptions();$('floor').value='';$('search').value='';$('results').hidden=true;clearSales();$('tint').checked=false;$('views').value='';camera.fov=45;camera.updateProjectionMatrix();applyFilters();setPose(home);}
+function openHash(){const id=new URLSearchParams(location.hash.slice(1)).get('unit');if(!id)return;const g=[...groups.values()].find(g=>idOf(g)===id);if(g){$('building').value='';updateFloorOptions();$('floor').value='';clearSales();applyFilters();selectGroup(g);}}
+function bindUI(){ $('openFilters').onclick=()=>{closeDetails();document.body.classList.add('filters-open');};$('closeFilters').onclick=()=>document.body.classList.remove('filters-open');$('closeDetails').onclick=closeDetails;document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeDetails();document.body.classList.remove('filters-open');}});$('building').onchange=()=>{updateFloorOptions();applyFilters();};for(const id of ['floor','statusFilter','beds','price','area'])$(id).addEventListener('change',applyFilters);$('search').oninput=search;$('tint').onchange=updateMarkers;$('fit').onclick=()=>{fitVisible();document.body.classList.remove('filters-open');};$('zoomIn').onclick=()=>zoom(.8);$('zoomOut').onclick=()=>zoom(1.25);$('reset').onclick=reset;$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(location.href);$('copy').textContent='Copied!';}catch{$('copy').textContent='Copy the URL from your address bar';}};$('views').onchange=()=>{const i=$('views').value;if(i===''){camera.fov=45;camera.updateProjectionMatrix();setPose(home);return;}const c=savedCameras[Number(i)];if(!c)return;c.updateWorldMatrix(true,false);const position=c.getWorldPosition(new THREE.Vector3()),direction=c.getWorldDirection(new THREE.Vector3());if(c.isPerspectiveCamera){camera.fov=c.fov;camera.updateProjectionMatrix();}const target=position.clone().addScaledVector(direction,Math.max(1,sceneRadius));target.y=Math.max(groundY,target.y);position.y=Math.max(position.y,target.y+.1);setPose({position,target});};window.addEventListener('hashchange',openHash);}
+async function init(){setup();$('loadText').textContent='Downloading model…';const draco=new DRACOLoader();draco.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/');draco.setWorkerLimit(mobile.matches?2:4);const loader=new GLTFLoader();loader.setDRACOLoader(draco);let gltf;try{gltf=await loader.loadAsync(window.MODEL_URL,e=>{if(e.total>0){$('progress').max=e.total;$('progress').value=e.loaded;$('loadText').textContent=e.loaded>=e.total?'Decoding model and textures…':`Downloading model… ${Math.round(e.loaded/e.total*100)}%`;}else $('loadText').textContent=`Downloading model… ${(e.loaded/1048576).toFixed(1)} MiB`;});}finally{draco.dispose();}indexModel(gltf);fillOptions($('building'),[...groups.values()].map(g=>g.building),'Building');updateFloorOptions();$('loadText').textContent='Preparing model…';await loadSales();bindUI();applyFilters();renderer.render(scene,camera);ready=true;$('loading').hidden=true;$('filterFields').disabled=false;for(const id of ['zoomIn','zoomOut','reset'])$(id).disabled=false;$('status').textContent=`Ready in ${((performance.now()-started)/1000).toFixed(1)}s · ${[...groups.values()].filter(g=>g.unit).length} named units`;openHash();}
+init().catch(showError);
+</script></body></html>
