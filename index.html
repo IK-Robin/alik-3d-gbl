@@ -2,25 +2,75 @@
 <html lang="en">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Three.js GLB Test</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>3D Building Viewer</title>
     <style>
         * { box-sizing: border-box; }
-        body { margin: 0; background: #22252a; color: #fff; font: 15px system-ui, sans-serif; }
+        html, body { margin: 0; height: 100%; overflow: hidden; background: #22252a; color: #f3f4f6; font: 13px system-ui, sans-serif; }
         #viewer { position: fixed; inset: 0; }
         canvas { display: block; width: 100%; height: 100%; touch-action: none; }
-        #reset, #status {
-            position: fixed;
-            background: #15171b;
-            color: #fff;
-            border: 1px solid #5c626b;
-            border-radius: 8px;
-            padding: 10px 14px;
+
+        #ui-overlay, #popup, #legend, .toolbar { position: absolute; z-index: 10; background: #15171b; border: 1px solid #3f444e; border-radius: 8px; }
+        #ui-overlay { top: 16px; left: 16px; width: 270px; max-height: calc(100% - 32px); overflow-y: auto; padding: 14px 16px; }
+        h1 { margin: 0 0 4px; font-size: 15px; }
+        #ui-overlay p { margin: 0 0 10px; font-size: 12px; color: #9ca3af; }
+        .field-label { display: block; margin-bottom: 4px; text-transform: uppercase; letter-spacing: .08em; font-size: 10px; font-weight: 700; color: #9ca3af; }
+        .field-label b { float: right; color: #e5e7eb; letter-spacing: 0; text-transform: none; }
+        select, button, input[type=search] { font: inherit; color: #fff; background: #272a30; border: 1px solid #3f444e; border-radius: 6px; padding: 7px 9px; }
+        button, select { cursor: pointer; }
+        select, input[type=search], input[type=range] { width: 100%; margin: 0 0 8px; }
+        .search { position: relative; }
+        .results { display: none; position: absolute; top: 36px; left: 0; right: 0; max-height: 180px; overflow: auto; background: #1f2228; border: 1px solid #3f444e; border-radius: 6px; z-index: 15; }
+        .result { display: block; width: 100%; text-align: left; background: transparent; border: 0; border-bottom: 1px solid #2d3139; border-radius: 0; }
+        details { border-top: 1px solid #3f444e; padding-top: 8px; margin-bottom: 8px; }
+        summary { cursor: pointer; font-weight: 700; margin-bottom: 8px; }
+        summary span { float: right; font-weight: 400; color: #93c5fd; }
+
+        .toolbar { top: 16px; right: 16px; display: flex; gap: 2px; padding: 4px; }
+        .toolbar button { min-width: 40px; min-height: 40px; background: transparent; border: 0; font-size: 18px; }
+
+        #popup { display: none; top: 78px; right: 16px; width: 270px; max-height: calc(100% - 100px); overflow-y: auto; padding: 14px; }
+        .popup-top { display: flex; justify-content: space-between; gap: 10px; }
+        .popup-title { font-size: 16px; margin: 0 0 8px; overflow-wrap: anywhere; }
+        #close { width: 36px; height: 36px; flex: none; }
+        .badge { display: inline-block; padding: 3px 9px; margin-bottom: 8px; border-radius: 99px; font-size: 10px; font-weight: 700; text-transform: uppercase; color: #0b0d10; }
+        #sampleTag { margin-left: 6px; font-size: 10px; color: #fbbf24; }
+        .details { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 6px; }
+        .detail { padding: 7px 8px; border-radius: 6px; background: #23262c; }
+        .detail span { display: block; font-size: 10px; color: #9ca3af; }
+        .wide { grid-column: span 2; }
+        .cta-row { display: none; gap: 6px; margin-top: 8px; }
+        .cta-row a { flex: 1; text-align: center; padding: 12px 6px; border-radius: 6px; font-weight: 700; text-decoration: none; color: #fff; background: #2563eb; }
+        #waBtn { background: #16a34a; }
+        #soldNote { display: none; margin-top: 8px; color: #9ca3af; }
+        #copyLink { width: 100%; margin-top: 8px; }
+        .mesh-name { margin-top: 8px; font: 10px ui-monospace, monospace; color: #9ca3af; overflow-wrap: anywhere; }
+
+        #legend { display: none; right: 16px; bottom: 14px; flex-wrap: wrap; gap: 6px 12px; padding: 8px 12px; font-size: 11px; max-width: calc(100% - 20px); }
+        #legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; }
+        #tooltip { display: none; position: fixed; z-index: 12; pointer-events: none; max-width: 250px; padding: 7px 10px; border-radius: 6px; background: #0b0d10; font-size: 11px; }
+        #loading { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 20; padding: 14px 20px; border-radius: 8px; background: #0b0d10; text-align: center; width: max-content; max-width: 90%; }
+
+        .mobile-only, .sheet-head { display: none; }
+
+        @media (max-width: 720px), (max-height: 500px) {
+            #panelToggle { display: block; position: absolute; z-index: 9; top: calc(10px + env(safe-area-inset-top)); left: calc(10px + env(safe-area-inset-left)); min-height: 46px; }
+            #panelToggle.active { background: #16a34a; }
+            .toolbar { top: calc(10px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); }
+            #ui-overlay { display: none; position: fixed; z-index: 11; top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 65dvh; overscroll-behavior: contain; border-radius: 16px 16px 0 0; padding: 12px 16px calc(16px + env(safe-area-inset-bottom)); }
+            body.panel-open #ui-overlay { display: block; }
+            body.panel-open #popup { display: none !important; }
+            #ui-overlay h1, #ui-overlay > p { display: none; }
+            .sheet-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+            /* 16px stops iOS from zooming in when an input is focused */
+            select, input[type=search] { font-size: 16px; padding: 11px 10px; }
+            .results { top: 50px; max-height: 35dvh; }
+            input[type=range] { height: 32px; }
+            #popup { top: auto; left: 8px; right: 8px; width: auto; bottom: calc(8px + env(safe-area-inset-bottom)); max-height: 55dvh; overscroll-behavior: contain; }
+            #legend { right: auto; left: 10px; bottom: auto; top: calc(66px + env(safe-area-inset-top)); }
         }
-        #reset { top: 12px; right: 12px; min-height: 44px; font: inherit; cursor: pointer; }
-        #status { left: 12px; right: 12px; bottom: 12px; margin: 0; width: fit-content; max-width: calc(100% - 24px); }
-        #status:empty { display: none; }
     </style>
+
     <script type="importmap">
         {
             "imports": {
@@ -29,14 +79,104 @@
             }
         }
     </script>
+    <!-- Start downloading early so mobile shows the model sooner -->
+    <link rel="preload" href="./assets/models/Building_Rebuild.glb" as="fetch" crossorigin>
+    <link rel="modulepreload" href="https://unpkg.com/three@0.169.0/build/three.module.js">
 </head>
 <body>
     <div id="viewer" aria-label="Interactive 3D building"></div>
-    <button id="reset" type="button" disabled>Reset view</button>
-    <p id="status" role="status">Starting Three.js…</p>
+
+    <button id="panelToggle" class="mobile-only" type="button">&#9776; Filters</button>
+
+    <div id="ui-overlay">
+        <div class="sheet-head"><strong>Filters &amp; views</strong><button id="panelClose" type="button">Done</button></div>
+        <h1>Building viewer</h1>
+        <p>Select a building unit to view details</p>
+
+        <label class="field-label" for="buildingFilter">Building</label>
+        <select id="buildingFilter" disabled><option value="">All buildings</option></select>
+        <label class="field-label" for="floorFilter">Floor</label>
+        <select id="floorFilter" disabled><option value="">All floors</option></select>
+
+        <div class="search">
+            <input id="search" type="search" placeholder="Search building or unit..." aria-label="Search building or unit" autocomplete="off">
+            <div class="results" id="results"></div>
+        </div>
+
+        <details id="salesSec" open hidden>
+            <summary>Sales filters <span id="matchCount"></span></summary>
+            <label class="field-label" for="statusFilter">Status</label>
+            <select id="statusFilter">
+                <option value="">Any status</option><option value="available">Available</option>
+                <option value="reserved">Reserved</option><option value="sold">Sold</option>
+            </select>
+            <label class="field-label" for="bedFilter">Bedrooms</label>
+            <select id="bedFilter">
+                <option value="">Any</option><option value="1">1</option><option value="2">2</option>
+                <option value="3">3</option><option value="4">4+</option>
+            </select>
+            <label class="field-label" for="priceFilter">Max price <b id="priceLabel">Any</b></label>
+            <input type="range" id="priceFilter" min="0" max="100" value="100">
+            <label class="field-label" for="areaFilter">Min area <b id="areaLabel">Any</b></label>
+            <input type="range" id="areaFilter" min="0" max="100" value="0">
+        </details>
+
+        <label class="field-label" for="cameraSelect">Saved camera views</label>
+        <select id="cameraSelect" disabled><option value="default">Default overview</option></select>
+    </div>
+
+    <nav class="toolbar" aria-label="View controls">
+        <button id="zoomIn" type="button" aria-label="Zoom in">+</button>
+        <button id="zoomOut" type="button" aria-label="Zoom out">&minus;</button>
+        <button id="reset" type="button" aria-label="Reset view" disabled>&#8634;</button>
+    </nav>
+
+    <div id="legend">
+        <span><i style="background:#22c55e"></i>Available <b id="cntAvailable">0</b></span>
+        <span><i style="background:#f59e0b"></i>Reserved <b id="cntReserved">0</b></span>
+        <span><i style="background:#9ca3af"></i>Sold <b id="cntSold">0</b></span>
+        <label><input type="checkbox" id="tintToggle"> Colour by availability</label>
+    </div>
+    <div id="tooltip" role="tooltip"></div>
+
+    <aside id="popup" aria-live="polite">
+        <div class="popup-top">
+            <h2 class="popup-title" id="title">Unit</h2>
+            <button id="close" type="button" aria-label="Close details">&times;</button>
+        </div>
+        <div><span class="badge" id="statusBadge"></span><span id="sampleTag">Sample data</span></div>
+        <div class="details">
+            <div class="detail"><span>Building</span><strong id="buildingDetail">-</strong></div>
+            <div class="detail"><span>Floor</span><strong id="floorDetail">-</strong></div>
+            <div class="detail wide"><span>Unit</span><strong id="unitDetail">-</strong></div>
+        </div>
+        <div class="details" id="salesDetails">
+            <div class="detail wide"><span>Price</span><strong id="priceDetail">-</strong></div>
+            <div class="detail"><span>Area</span><strong id="areaDetail">-</strong></div>
+            <div class="detail"><span>Price / sq ft</span><strong id="ppsDetail">-</strong></div>
+            <div class="detail"><span>Bedrooms</span><strong id="bedDetail">-</strong></div>
+            <div class="detail"><span>Bathrooms</span><strong id="bathDetail">-</strong></div>
+            <div class="detail wide"><span>Facing</span><strong id="facingDetail">-</strong></div>
+            <div class="detail wide" id="noteWrap"><span>Note</span><strong id="noteDetail"></strong></div>
+        </div>
+        <div class="cta-row" id="ctaRow">
+            <a id="waBtn" target="_blank" rel="noopener">WhatsApp</a>
+            <a id="mailBtn">Email</a>
+        </div>
+        <div id="soldNote">This unit has been sold.</div>
+        <button id="copyLink" type="button">Copy link to this unit</button>
+        <div class="mesh-name" id="objectName"></div>
+    </aside>
+
+    <div id="loading" role="status">Starting viewer…</div>
+
     <script type="module">
         const MODEL_URL = './assets/models/Building_Rebuild.glb';
-        const status = document.getElementById('status');
+        const $ = (id) => document.getElementById(id);
+        const loadingEl = $('loading');
+
+        $('panelToggle').addEventListener('click', () => document.body.classList.toggle('panel-open'));
+        $('panelClose').addEventListener('click', () => document.body.classList.remove('panel-open'));
 
         try {
             const [
@@ -52,12 +192,12 @@
                 import('three/addons/environments/RoomEnvironment.js')
             ]);
 
-            const viewer = document.getElementById('viewer');
-            const reset = document.getElementById('reset');
+            /* ---------- Renderer / scene ---------- */
+            const viewer = $('viewer');
             const scene = new THREE.Scene();
             scene.background = new THREE.Color(0x22252a);
             const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 2000);
-            const renderer = new THREE.WebGLRenderer({ antialias: true });
+            const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
             renderer.toneMapping = THREE.ACESFilmicToneMapping;
             viewer.appendChild(renderer.domElement);
 
@@ -67,24 +207,52 @@
             pmrem.dispose();
             environment.dispose();
 
-            // Add soft daylight without a shadow pass.
             const daylight = new THREE.DirectionalLight(0xfff5e8, 0.65);
             daylight.position.set(-4, 7, 5);
-            const fill = new THREE.HemisphereLight(0xe6efff, 0xc2b7a8, 0.35);
-            scene.add(daylight, fill);
+            scene.add(daylight, new THREE.HemisphereLight(0xe6efff, 0xc2b7a8, 0.35));
 
+            /* ---------- Controls (never below the ground) ---------- */
             const controls = new OrbitControls(camera, renderer.domElement);
-            controls.enableDamping = false;
-            controls.maxPolarAngle = Math.PI / 2;
-            let framePending = false;
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.12;
+            controls.maxPolarAngle = Math.PI * 0.47; // stops just above the horizon
 
-            function draw() {
+            let groundY = -Infinity;
+            const sceneCenter = new THREE.Vector3();
+            let sceneRadius = 100;
+            let framePending = false;
+            let tween = null;
+
+            // Draws only when something changes, which saves mobile battery and heat.
+            function requestRender() {
                 if (framePending) return;
                 framePending = true;
-                requestAnimationFrame(() => {
-                    framePending = false;
-                    renderer.render(scene, camera);
-                });
+                requestAnimationFrame(render);
+            }
+
+            function render() {
+                framePending = false;
+                if (tween) {
+                    const k = Math.min(1, (performance.now() - tween.start) / 450);
+                    const e = k * k * (3 - 2 * k);
+                    camera.position.lerpVectors(tween.p0, tween.p1, e);
+                    controls.target.lerpVectors(tween.t0, tween.t1, e);
+                    if (k >= 1) tween = null; else requestRender();
+                }
+                controls.update(); // fires "change" while damping, which schedules the next frame
+
+                // Panning must not drag the view under the ground
+                if (controls.target.y < groundY) {
+                    camera.position.y += groundY - controls.target.y;
+                    controls.target.y = groundY;
+                    camera.lookAt(controls.target);
+                }
+
+                const d = camera.position.distanceTo(sceneCenter);
+                camera.near = Math.max((d - sceneRadius) * 0.5, sceneRadius / 500);
+                camera.far = d + sceneRadius * 1.5;
+                camera.updateProjectionMatrix();
+                renderer.render(scene, camera);
             }
 
             function resize() {
@@ -94,14 +262,24 @@
                 camera.updateProjectionMatrix();
                 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
                 renderer.setSize(width, height, false);
-                draw();
+                requestRender();
             }
 
-            controls.addEventListener('change', draw);
+            controls.addEventListener('change', requestRender);
+            controls.addEventListener('start', () => { tween = null; });
             new ResizeObserver(resize).observe(viewer);
             resize();
 
-            status.textContent = 'Loading building…';
+            function flyTo(position, target) {
+                tween = {
+                    p0: camera.position.clone(), t0: controls.target.clone(),
+                    p1: position.clone(), t1: target.clone(), start: performance.now()
+                };
+                requestRender();
+            }
+
+            /* ---------- Load model ---------- */
+            loadingEl.textContent = 'Loading building…';
             const draco = new DRACOLoader().setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/');
             const ktx2 = new KTX2Loader()
                 .setTranscoderPath('https://unpkg.com/three@0.169.0/examples/jsm/libs/basis/')
@@ -110,42 +288,564 @@
                 .setDRACOLoader(draco)
                 .setMeshoptDecoder(MeshoptDecoder)
                 .setKTX2Loader(ktx2);
-            const { scene: model } = await loader.loadAsync(MODEL_URL, ({ loaded, total }) => {
-                status.textContent = total ? 'Loading building… ' + Math.round(100 * loaded / total) + '%' : 'Loading building…';
-            }).finally(() => {
-                draco.dispose();
-                ktx2.dispose();
-            });
+            const gltf = await loader.loadAsync(MODEL_URL, ({ loaded, total }) => {
+                loadingEl.textContent = total
+                    ? `Loading building… ${Math.min(100, Math.round(100 * loaded / total))}%`
+                    : `Loading building… ${(loaded / 1048576).toFixed(1)} MB`;
+            }).finally(() => { draco.dispose(); ktx2.dispose(); });
 
-            const bounds = new THREE.Box3().setFromObject(model);
-            if (bounds.isEmpty()) throw new Error('The GLB has no visible geometry.');
-            const { center, radius } = bounds.getBoundingSphere(new THREE.Sphere());
-            const size = Math.max(radius, 0.01);
-            const direction = new THREE.Vector3(-0.7, 0.45, 0.7).normalize();
+            const model = gltf.scene;
+            model.updateMatrixWorld(true);
 
-            function resetView() {
-                const vertical = THREE.MathUtils.degToRad(camera.fov / 2);
-                const horizontal = Math.atan(Math.tan(vertical) * camera.aspect);
-                const distance = 1.08 * size / Math.sin(Math.min(vertical, horizontal));
-                controls.minDistance = size * 0.05;
-                controls.maxDistance = Math.max(distance * 2, size * 10);
-                camera.near = size / 1000;
-                camera.far = controls.maxDistance + size * 4;
-                camera.updateProjectionMatrix();
-                controls.target.copy(center);
-                camera.position.copy(center).addScaledVector(direction, distance);
-                controls.update();
-                draw();
+            /* ---------- Read building / floor / unit from names ---------- */
+            const pad = (v) => (v === undefined || v === null || v === '' ? '' : String(v).replace(/\D/g, '').padStart(2, '0'));
+
+            // Looks at the mesh and all its parents, so nested names are combined
+            function readMeta(mesh) {
+                const d = { name: '', building: '', floor: '', unit: '', extras: {} };
+                for (let o = mesh; o && o !== scene; o = o.parent) {
+                    const name = o.userData.name || o.name || '';
+                    let found = false;
+                    for (const key of ['building', 'floor', 'unit']) {
+                        const m = name.match(new RegExp(key + '[_\\s.-]*(\\d+)', 'i'));
+                        if (m) { found = true; if (!d[key]) d[key] = pad(m[1]); }
+                    }
+                    if (found && !d.name) d.name = name;
+                    for (const [k, v] of Object.entries(o.userData)) {
+                        if (k !== 'name' && !(k in d.extras)) d.extras[k] = v;
+                    }
+                }
+                d.name = d.name || mesh.userData.name || mesh.name || '';
+                return d;
             }
 
+            const unitId = (d) => [d.building && `B${d.building}`, d.floor && `F${d.floor}`, d.unit && `U${d.unit}`]
+                .filter(Boolean).join('-') || d.name;
+            const labelOf = (d) => d.unit ? `Unit ${d.unit}`
+                : d.floor ? `Building ${d.building} · Floor ${d.floor}`
+                : d.building ? `Building ${d.building}` : d.name;
+            const shortLabel = (d) => [d.unit && `Unit ${d.unit}`, d.building && `Building ${d.building}`, d.floor && `Floor ${d.floor}`]
+                .filter(Boolean).join(' · ') || d.name;
+
+            const meshes = [];
+            const selectable = [];
+            const meta = new Map();
+            const buildingBox = new THREE.Box3();
+            const siteLayers = [[/Site_Road/i, 1], [/Site_(Paving|Sidewalk)/i, 2], [/Site_Curb/i, 3]];
+
             scene.add(model);
-            resetView();
-            reset.addEventListener('click', resetView);
-            reset.disabled = false;
-            status.textContent = '';
+            const initialRadius = new THREE.Box3().setFromObject(model).getBoundingSphere(new THREE.Sphere()).radius;
+
+            model.traverse((node) => {
+                if (!node.isMesh) return;
+                const material = Array.isArray(node.material) ? node.material[0] : node.material;
+                const tag = [node.name, node.parent?.name, material?.name].filter(Boolean).join(' ');
+                const d = readMeta(node);
+                d.isSite = /Site_/i.test(tag);
+                meta.set(node, d);
+                meshes.push(node);
+                node.userData.baseMaterial = node.material;
+
+                if (d.isSite) {
+                    // Lift flat ground layers slightly so they do not flicker
+                    const layer = siteLayers.find(([re]) => re.test(tag));
+                    if (layer && node.parent) {
+                        const inv = node.parent.matrixWorld.clone().invert();
+                        const p0 = new THREE.Vector3().applyMatrix4(inv);
+                        const p1 = new THREE.Vector3(0, layer[1] * Math.max(0.003, initialRadius * 2e-5), 0).applyMatrix4(inv);
+                        node.position.add(p1.sub(p0));
+                    }
+                } else if (d.building) {
+                    selectable.push(node);
+                    buildingBox.expandByObject(node);
+                }
+            });
+
+            const box = new THREE.Box3().setFromObject(model);
+            if (box.isEmpty()) throw new Error('The GLB has no visible geometry.');
+            const sphere = box.getBoundingSphere(new THREE.Sphere());
+            const size = Math.max(sphere.radius, 0.01);
+            sceneCenter.copy(sphere.center);
+            sceneRadius = size;
+            groundY = buildingBox.isEmpty() ? box.min.y : buildingBox.min.y;
+
+            const defaultTarget = sphere.center.clone();
+            const defaultPosition = () => {
+                const vertical = THREE.MathUtils.degToRad(camera.fov / 2);
+                const horizontal = Math.atan(Math.tan(vertical) * camera.aspect);
+                const distance = 1.08 * size / Math.sin(Math.min(vertical, horizontal)); // fits portrait phones too
+                controls.maxDistance = Math.max(distance * 2, size * 6);
+                return new THREE.Vector3(-0.7, 0.45, 0.7).normalize().multiplyScalar(distance).add(defaultTarget);
+            };
+            controls.minDistance = size * 0.05;
+            camera.position.copy(defaultPosition());
+            controls.target.copy(defaultTarget);
+
+            await renderer.compileAsync(scene, camera);
+            requestRender();
+            loadingEl.style.display = 'none';
+
+            /* ---------- Export IDs to the console ----------
+               exportIds()        one object per building / floor / unit
+               exportIds('all')   one object per mesh                   */
+            window.exportIds = (mode = 'units') => {
+                let list;
+                if (mode === 'all') {
+                    list = meshes.map((m) => {
+                        const d = meta.get(m);
+                        return {
+                            id: unitId(d), building: d.building, floor: d.floor, unit: d.unit,
+                            name: d.name, meshName: m.name, extras: d.extras
+                        };
+                    });
+                } else {
+                    const byId = new Map();
+                    for (const m of selectable) {
+                        const d = meta.get(m);
+                        const id = unitId(d);
+                        if (!byId.has(id)) {
+                            byId.set(id, { id, building: d.building, floor: d.floor, unit: d.unit, name: d.name, meshCount: 0, extras: d.extras });
+                        }
+                        byId.get(id).meshCount++;
+                    }
+                    list = [...byId.values()].sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
+                }
+                console.log(list);
+                return list;
+            };
+            console.log('Type exportIds() or exportIds("all") in the console.');
+
+            /* ---------- Sales data (loads after the model is visible) ---------- */
+            const STATUS = {
+                available: { label: 'Available', color: '#22c55e' },
+                reserved: { label: 'Reserved', color: '#f59e0b' },
+                sold: { label: 'Sold', color: '#9ca3af' }
+            };
+
+            function normalizeUnit(r) {
+                const status = String(r.status || 'available').toLowerCase().trim();
+                return {
+                    building: pad(r.building), floor: pad(r.floor), unit: pad(r.unit),
+                    status: STATUS[status] ? status : 'available',
+                    price: Number(r.price) || 0,
+                    areaSqft: Number(r.areaSqft ?? r.areasqft ?? r.area_sqft ?? r.area) || 0,
+                    bedrooms: Number(r.bedrooms) || 0, bathrooms: Number(r.bathrooms) || 0,
+                    facing: r.facing || '', note: r.note || ''
+                };
+            }
+
+            function sampleUnit(d) {
+                let seed = 2166136261;
+                for (const ch of `${d.building}|${d.floor}|${d.unit}`) seed = Math.imul(seed ^ ch.charCodeAt(0), 16777619);
+                seed >>>= 0;
+                const rnd = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+                const beds = 1 + Math.floor(rnd() * 4);
+                const area = Math.round(([620, 900, 1180, 1520][beds - 1] * (0.92 + rnd() * 0.16)) / 10) * 10;
+                const rate = 7500 + (Number(d.floor) || 1) * 180 + rnd() * 400;
+                const x = rnd();
+                return {
+                    building: d.building, floor: d.floor, unit: d.unit,
+                    status: x < 0.55 ? 'available' : x < 0.75 ? 'reserved' : 'sold',
+                    price: Math.round((area * rate) / 10000) * 10000, areaSqft: area,
+                    bedrooms: beds, bathrooms: Math.max(1, Math.min(beds, 1 + Math.floor(rnd() * beds))),
+                    facing: ['North', 'East', 'South', 'West'][Math.floor(rnd() * 4)], note: '', sample: true
+                };
+            }
+
+            function parseCsv(text) {
+                const rows = []; let row = [], cur = '', q = false;
+                for (let i = 0; i < text.length; i++) {
+                    const c = text[i];
+                    if (q) { if (c === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; }
+                    else if (c === '"') q = true;
+                    else if (c === ',') { row.push(cur); cur = ''; }
+                    else if (c === '\n') { row.push(cur); rows.push(row); row = []; cur = ''; }
+                    else if (c !== '\r') cur += c;
+                }
+                if (cur !== '' || row.length) { row.push(cur); rows.push(row); }
+                return rows.filter((r) => r.some((v) => v.trim() !== ''));
+            }
+
+            const unitsMod = await import('./units.js').catch(() => null);
+            const cfg = {
+                projectName: 'Project', whatsappNumber: '', email: '', currency: 'USD', locale: 'en-US',
+                useSampleData: true, sheetCsvUrl: '', ...(unitsMod?.CONFIG || {})
+            };
+            let rows = unitsMod?.UNITS || [];
+            if (cfg.sheetCsvUrl) {
+                try {
+                    const res = await fetch(cfg.sheetCsvUrl, { cache: 'no-cache' });
+                    if (!res.ok) throw new Error('HTTP ' + res.status);
+                    const [head, ...body] = parseCsv(await res.text());
+                    const cols = head.map((h) => h.trim().toLowerCase().replace(/[^a-z0-9]/g, ''));
+                    rows = body.map((r) => Object.fromEntries(cols.map((c, i) => [c, (r[i] || '').trim()])));
+                } catch (err) { console.warn('Google Sheet could not be loaded', err); }
+            }
+
+            const keyOf = (d) => `${d.building}|${d.floor}|${d.unit}`;
+            const unitIndex = new Map(rows.map(normalizeUnit).map((u) => [keyOf(u), u]));
+            const withUnit = selectable.filter((m) => meta.get(m).unit);
+            const unitOf = new Map();
+            for (const m of withUnit.length ? withUnit : selectable) {
+                const d = meta.get(m);
+                const u = unitIndex.get(keyOf(d)) || (cfg.useSampleData ? sampleUnit(d) : null);
+                if (u) unitOf.set(m, u);
+            }
+            const uniqueUnits = new Map([...unitOf].map(([m, u]) => [keyOf(meta.get(m)), u]));
+
+            let money;
+            try { money = new Intl.NumberFormat(cfg.locale, { style: 'currency', currency: cfg.currency, maximumFractionDigits: 0 }); }
+            catch { money = { format: (n) => `${cfg.currency} ${Math.round(n).toLocaleString()}` }; }
+
+            /* ---------- Highlight / tint (shared materials, low memory) ---------- */
+            let selected = null, hovered = null;
+            const notMatching = new Set();
+            const tintToggle = $('tintToggle');
+            const variants = new Map();
+
+            function variant(base, key) {
+                if (!base.emissive) return base;
+                const id = base.uuid + key;
+                if (!variants.has(id)) {
+                    const m = base.clone();
+                    if (key === 'glow') {
+                        m.emissive.setRGB(0.05, 0.35, 0.28);
+                        m.emissiveIntensity = 1;
+                    } else {
+                        m.emissive.set(STATUS[key].color);
+                        m.emissiveIntensity = 0.22;
+                    }
+                    variants.set(id, m);
+                }
+                return variants.get(id);
+            }
+
+            function paint(mesh) {
+                const rec = unitOf.get(mesh);
+                const key = mesh === selected || mesh === hovered ? 'glow'
+                    : rec && tintToggle.checked && !notMatching.has(mesh) ? rec.status : null;
+                const base = mesh.userData.baseMaterial;
+                mesh.material = !key ? base : Array.isArray(base) ? base.map((m) => variant(m, key)) : variant(base, key);
+            }
+            const paintAll = () => { selectable.forEach(paint); requestRender(); };
+            tintToggle.addEventListener('change', paintAll);
+
+            /* ---------- Selection popup ---------- */
+            function focusOn(list) {
+                const b = new THREE.Box3();
+                list.forEach((m) => b.expandByObject(m));
+                if (b.isEmpty()) return;
+                const s = b.getBoundingSphere(new THREE.Sphere());
+                const dir = camera.position.clone().sub(controls.target).normalize();
+                const vertical = THREE.MathUtils.degToRad(camera.fov / 2);
+                const horizontal = Math.atan(Math.tan(vertical) * camera.aspect);
+                const dist = Math.max(s.radius / Math.sin(Math.min(vertical, horizontal)), controls.minDistance);
+                flyTo(s.center.clone().addScaledVector(dir, dist), s.center);
+            }
+
+            function setHash(id) {
+                try { history.replaceState(null, '', id ? `#unit=${encodeURIComponent(id)}` : location.pathname + location.search); }
+                catch {}
+            }
+
+            function setSelected(mesh) {
+                selected = mesh;
+                paintAll();
+                if (!mesh) { $('popup').style.display = 'none'; setHash(null); return; }
+                document.body.classList.remove('panel-open');
+                const d = meta.get(mesh);
+                const rec = unitOf.get(mesh);
+                $('title').textContent = labelOf(d);
+                $('buildingDetail').textContent = d.building ? `Building ${d.building}` : 'Not identified';
+                $('floorDetail').textContent = d.floor ? `Floor ${d.floor}` : 'Not identified';
+                $('unitDetail').textContent = d.unit ? `Unit ${d.unit}` : 'Not identified';
+                $('objectName').textContent = d.name;
+
+                $('statusBadge').style.display = rec ? '' : 'none';
+                $('sampleTag').style.display = rec?.sample ? '' : 'none';
+                $('salesDetails').style.display = rec ? '' : 'none';
+                $('soldNote').style.display = rec?.status === 'sold' ? 'block' : 'none';
+                $('ctaRow').style.display = 'none';
+
+                if (rec) {
+                    $('statusBadge').textContent = STATUS[rec.status].label;
+                    $('statusBadge').style.background = STATUS[rec.status].color;
+                    $('priceDetail').textContent = rec.price ? money.format(rec.price) : 'On request';
+                    $('areaDetail').textContent = rec.areaSqft ? `${rec.areaSqft.toLocaleString()} sq ft (${Math.round(rec.areaSqft * 0.092903)} m²)` : '-';
+                    $('ppsDetail').textContent = rec.price && rec.areaSqft ? money.format(rec.price / rec.areaSqft) : '-';
+                    $('bedDetail').textContent = rec.bedrooms || '-';
+                    $('bathDetail').textContent = rec.bathrooms || '-';
+                    $('facingDetail').textContent = rec.facing || '-';
+                    $('noteWrap').style.display = rec.note ? '' : 'none';
+                    $('noteDetail').textContent = rec.note;
+
+                    if (rec.status !== 'sold') {
+                        const msg = cfg.inquiryMessage
+                            ? cfg.inquiryMessage(rec, d)
+                            : `Hello, I'm interested in ${cfg.projectName} - ${labelOf(d)} (${unitId(d)}). Please share availability and payment details.`;
+                        const waNum = String(cfg.whatsappNumber || '').replace(/\D/g, '');
+                        $('waBtn').style.display = waNum ? '' : 'none';
+                        $('mailBtn').style.display = cfg.email ? '' : 'none';
+                        $('waBtn').href = `https://wa.me/${waNum}?text=${encodeURIComponent(msg)}`;
+                        $('mailBtn').href = `mailto:${cfg.email}?subject=${encodeURIComponent(`${cfg.projectName} - ${labelOf(d)} inquiry`)}&body=${encodeURIComponent(msg)}`;
+                        $('ctaRow').style.display = waNum || cfg.email ? 'flex' : 'none';
+                    }
+                }
+                $('popup').style.display = 'block';
+                setHash(unitId(d));
+                focusOn([mesh]);
+            }
+
+            $('close').addEventListener('click', () => setSelected(null));
+            $('copyLink').addEventListener('click', async () => {
+                const btn = $('copyLink');
+                try { await navigator.clipboard.writeText(location.href); btn.textContent = 'Link copied!'; }
+                catch { btn.textContent = 'Copy the address bar link'; }
+                setTimeout(() => { btn.textContent = 'Copy link to this unit'; }, 1800);
+            });
+
+            /* ---------- Filters ---------- */
+            const buildingSelect = $('buildingFilter');
+            const floorSelect = $('floorFilter');
+            const statusFilter = $('statusFilter');
+            const bedFilter = $('bedFilter');
+            const priceFilter = $('priceFilter');
+            const areaFilter = $('areaFilter');
+
+            function fillSelect(sel, key, word) {
+                const values = [...new Set(selectable.map((m) => meta.get(m)[key]).filter(Boolean))].sort((a, b) => a - b);
+                for (const v of values) sel.add(new Option(`${word} ${v}`, v));
+                sel.disabled = false;
+            }
+            fillSelect(buildingSelect, 'building', 'Building');
+            fillSelect(floorSelect, 'floor', 'Floor');
+
+            const prices = [...uniqueUnits.values()].map((u) => u.price).filter(Boolean);
+            const areas = [...uniqueUnits.values()].map((u) => u.areaSqft).filter(Boolean);
+            const range = (list) => list.length ? [Math.min(...list), Math.max(...list)] : [0, 1];
+            const [pMin, pMax] = range(prices);
+            const [aMin, aMax] = range(areas);
+            const sf = { status: '', beds: '', maxPrice: Infinity, minArea: 0 };
+
+            const unitMatches = (u) =>
+                (!sf.status || u.status === sf.status) &&
+                (!sf.beds || (sf.beds === '4' ? u.bedrooms >= 4 : u.bedrooms === Number(sf.beds))) &&
+                u.price <= sf.maxPrice && u.areaSqft >= sf.minArea;
+
+            function applySalesFilters() {
+                notMatching.clear();
+                const match = new Set(), shown = new Set();
+                for (const [m, u] of unitOf) {
+                    if (!m.visible) continue;
+                    const k = keyOf(meta.get(m));
+                    shown.add(k);
+                    if (unitMatches(u)) match.add(k); else notMatching.add(m);
+                }
+                const active = !!(sf.status || sf.beds || sf.maxPrice !== Infinity || sf.minArea > 0);
+                $('matchCount').textContent = active ? `${match.size} of ${shown.size} units` : '';
+                tintToggle.checked = active;
+                $('legend').style.display = active && unitOf.size ? 'flex' : 'none';
+                $('panelToggle').classList.toggle('active', active);
+                paintAll();
+            }
+
+            function applyFilters() {
+                const b = buildingSelect.value, f = floorSelect.value;
+                selected = hovered = null;
+                setHash(null);
+                $('popup').style.display = $('tooltip').style.display = 'none';
+                for (const mesh of selectable) {
+                    const d = meta.get(mesh);
+                    mesh.visible = (!b || d.building === b) && (!f || d.floor === f);
+                }
+                applySalesFilters();
+            }
+
+            function resetSalesFilters() {
+                Object.assign(sf, { status: '', beds: '', maxPrice: Infinity, minArea: 0 });
+                statusFilter.value = bedFilter.value = '';
+                priceFilter.value = 100;
+                areaFilter.value = 0;
+                $('priceLabel').textContent = $('areaLabel').textContent = 'Any';
+            }
+
+            for (const sel of [buildingSelect, floorSelect]) {
+                sel.addEventListener('change', () => { applyFilters(); focusOn(selectable.filter((m) => m.visible)); });
+            }
+            statusFilter.addEventListener('change', () => { sf.status = statusFilter.value; applySalesFilters(); });
+            bedFilter.addEventListener('change', () => { sf.beds = bedFilter.value; applySalesFilters(); });
+            priceFilter.addEventListener('input', () => {
+                const v = Number(priceFilter.value);
+                sf.maxPrice = v >= 100 ? Infinity : pMin + ((pMax - pMin) * v) / 100;
+                $('priceLabel').textContent = v >= 100 ? 'Any' : money.format(Math.round(sf.maxPrice / 10000) * 10000);
+                applySalesFilters();
+            });
+            areaFilter.addEventListener('input', () => {
+                const v = Number(areaFilter.value);
+                sf.minArea = v <= 0 ? 0 : aMin + ((aMax - aMin) * v) / 100;
+                $('areaLabel').textContent = v <= 0 ? 'Any' : `${Math.round(sf.minArea / 10) * 10} sq ft`;
+                applySalesFilters();
+            });
+
+            if (unitOf.size) {
+                const counts = { available: 0, reserved: 0, sold: 0 };
+                uniqueUnits.forEach((u) => counts[u.status]++);
+                $('cntAvailable').textContent = counts.available;
+                $('cntReserved').textContent = counts.reserved;
+                $('cntSold').textContent = counts.sold;
+                $('salesSec').hidden = false;
+            }
+
+            /* ---------- Search ---------- */
+            const searchInput = $('search');
+            const resultsEl = $('results');
+            searchInput.addEventListener('input', () => {
+                const q = searchInput.value.trim().toLowerCase();
+                resultsEl.innerHTML = '';
+                if (!q) { resultsEl.style.display = 'none'; return; }
+                const found = new Map();
+                for (const m of selectable) {
+                    const d = meta.get(m);
+                    const text = [d.name, d.building && `building ${d.building}`, d.floor && `floor ${d.floor}`, d.unit && `unit ${d.unit}`].join(' ');
+                    if (text.toLowerCase().includes(q) && !found.has(unitId(d))) found.set(unitId(d), m);
+                    if (found.size >= 15) break;
+                }
+                if (!found.size) resultsEl.textContent = 'No matching model part';
+                for (const mesh of found.values()) {
+                    const d = meta.get(mesh);
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'result';
+                    btn.textContent = shortLabel(d);
+                    btn.addEventListener('click', () => {
+                        buildingSelect.value = d.building;
+                        floorSelect.value = d.floor;
+                        applyFilters();
+                        setSelected(mesh);
+                        searchInput.value = btn.textContent;
+                        resultsEl.style.display = 'none';
+                    });
+                    resultsEl.appendChild(btn);
+                }
+                resultsEl.style.display = 'block';
+            });
+            document.addEventListener('pointerdown', (e) => { if (!e.target.closest('.search')) resultsEl.style.display = 'none'; });
+
+            /* ---------- Toolbar and saved cameras ---------- */
+            const zoomBy = (factor) => {
+                tween = null;
+                const off = camera.position.clone().sub(controls.target);
+                const len = THREE.MathUtils.clamp(off.length() * factor, controls.minDistance, controls.maxDistance);
+                camera.position.copy(controls.target).addScaledVector(off.normalize(), len);
+                requestRender();
+            };
+            $('zoomIn').addEventListener('click', () => zoomBy(0.85));
+            $('zoomOut').addEventListener('click', () => zoomBy(1 / 0.85));
+
+            const cameraSelect = $('cameraSelect');
+            const goHome = () => {
+                camera.fov = 45;
+                camera.updateProjectionMatrix();
+                cameraSelect.value = 'default';
+                flyTo(defaultPosition(), defaultTarget);
+            };
+            $('reset').addEventListener('click', () => {
+                buildingSelect.value = floorSelect.value = searchInput.value = '';
+                resultsEl.style.display = 'none';
+                resetSalesFilters();
+                applyFilters();
+                goHome();
+            });
+            $('reset').disabled = false;
+
+            gltf.cameras.forEach((cam, i) => cameraSelect.add(new Option(cam.userData.name || cam.name || `Camera ${i + 1}`, i)));
+            cameraSelect.disabled = false;
+            cameraSelect.addEventListener('change', () => {
+                if (cameraSelect.value === 'default') { goHome(); return; }
+                const cam = gltf.cameras[Number(cameraSelect.value)];
+                tween = null;
+                cam.updateWorldMatrix(true, false);
+                const position = cam.getWorldPosition(new THREE.Vector3());
+                const direction = cam.getWorldDirection(new THREE.Vector3());
+                if (cam.isPerspectiveCamera) { camera.fov = cam.fov; camera.updateProjectionMatrix(); }
+                let t = sphere.center.clone().sub(position).dot(direction);
+                if (t <= 0) t = size;
+                camera.position.copy(position);
+                controls.target.copy(position).addScaledVector(direction, t);
+                requestRender();
+            });
+
+            /* ---------- Tap / hover picking ---------- */
+            const raycaster = new THREE.Raycaster();
+            const pointer = new THREE.Vector2();
+            const dom = renderer.domElement;
+            const tooltip = $('tooltip');
+
+            function pick(e) {
+                const r = dom.getBoundingClientRect();
+                pointer.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+                raycaster.setFromCamera(pointer, camera);
+                return raycaster.intersectObjects(selectable.filter((m) => m.visible), false)[0]?.object || null;
+            }
+            function clearHover() {
+                tooltip.style.display = 'none';
+                if (hovered) { hovered = null; paintAll(); }
+            }
+
+            // A pinch must not count as a tap, so track every finger
+            const fingers = new Set();
+            let down = null, lastHover = 0;
+            dom.addEventListener('pointerdown', (e) => {
+                fingers.add(e.pointerId);
+                down = fingers.size === 1 ? { x: e.clientX, y: e.clientY } : null;
+            });
+            const lift = (e) => fingers.delete(e.pointerId);
+            window.addEventListener('pointercancel', (e) => { lift(e); down = null; });
+            window.addEventListener('pointerup', lift);
+            dom.addEventListener('pointerup', (e) => {
+                if (!down) return;
+                const slop = e.pointerType === 'touch' ? 10 : 5;
+                const dragged = Math.hypot(e.clientX - down.x, e.clientY - down.y) > slop;
+                down = null;
+                if (dragged) return;
+                const m = pick(e);
+                if (m) setSelected(m);
+            });
+            dom.addEventListener('pointerleave', clearHover);
+            dom.addEventListener('pointermove', (e) => {
+                if (e.pointerType !== 'mouse') return; // no hover work on phones
+                if (e.buttons) { clearHover(); return; }
+                if (performance.now() - lastHover < 80) return;
+                lastHover = performance.now();
+                const m = pick(e);
+                if (!m) { clearHover(); dom.style.cursor = 'grab'; return; }
+                if (m !== hovered) { hovered = m; paintAll(); }
+                const rec = unitOf.get(m);
+                tooltip.textContent = shortLabel(meta.get(m)) + (rec ? ` · ${STATUS[rec.status].label}${rec.price && rec.status !== 'sold' ? ' · ' + money.format(rec.price) : ''}` : '');
+                tooltip.style.display = 'block';
+                tooltip.style.left = Math.min(e.clientX + 14, innerWidth - 250) + 'px';
+                tooltip.style.top = Math.min(e.clientY + 14, innerHeight - 45) + 'px';
+                dom.style.cursor = 'pointer';
+            });
+
+            /* ---------- Deep link ---------- */
+            function openFromHash() {
+                const match = /unit=([^&]+)/.exec(location.hash);
+                if (!match) return;
+                const id = decodeURIComponent(match[1]);
+                const mesh = selectable.find((m) => unitId(meta.get(m)) === id);
+                if (!mesh) return;
+                buildingSelect.value = floorSelect.value = '';
+                resetSalesFilters();
+                applyFilters();
+                setSelected(mesh);
+            }
+            window.addEventListener('hashchange', openFromHash);
+            openFromHash();
         } catch (error) {
             console.error(error);
-            status.textContent = 'Viewer error: ' + error.message;
+            loadingEl.style.display = '';
+            loadingEl.textContent = 'Viewer error: ' + error.message;
         }
     </script>
 </body>
